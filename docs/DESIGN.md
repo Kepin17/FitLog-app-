@@ -22,7 +22,8 @@ Dokumen rancangan UI untuk FitLog. Belum diimplementasikan. Sumber requirement: 
 - **Angka besar, label kecil.** Pengguna melihat kalori, durasi, dan berat sekilas.
 - **Satu warna per domain.** Makanan = persik, Latihan = mint, Berat = ungu muda. Mint juga warna aksi utama.
 - **Netral, bukan menghakimi.** Tidak ada kata "gagal", "berlebihan", atau saran diet. Melewati target cukup ditandai dengan warna peringatan dan teks faktual.
-- **Native terlebih dahulu.** Pakai tab, header, dan dialog bawaan platform (NativeTabs, `Alert`, modal stack).
+- **Native untuk dialog dan navigasi stack** (`Alert`, modal stack). Tab bar dibuat sendiri (`expo-router/ui`) agar sesuai Figma: pil kaca melayang di bawah layar, tab aktif berlatar mint transparan.
+- **Welcome hanya sekali.** Tampil hanya bila `daily_target` belum ada; setelah onboarding stack dibersihkan sehingga tombol kembali tidak membukanya lagi.
 - **Satu tema: mint gelap dengan permukaan kaca** (sumber: file Figma "FitLog — Desain & Prototipe Mobile"). Tidak ada mode terang; status bar selalu terang.
 
 ## 2. Design Token
@@ -168,84 +169,67 @@ Kalori per porsi
 
 Lebar acuan 360 dp. Simbol: `[ Tombol ]`, `( ○ ● )` segmen, `▾` dropdown, `›` navigasi ke detail.
 
-### 5.1 Onboarding — `onboarding.tsx` (Anggota 1)
+### 5.1 Mulai & Onboarding — `welcome.tsx`, `onboarding.tsx` (Anggota 1)
 
-Satu layar, scroll. Tombol "Mulai" di layar sambutan lalu form.
+Dua layar (sumber: Figma "Mulai · FitLog" dan "Onboarding · Target harian"). Belum ada `daily_target` → dashboard mengarahkan ke `/welcome`.
+
+```
+Mulai (/welcome)                 Onboarding (/onboarding)
+┌──────────────────────────┐    ┌──────────────────────────┐
+│ [▮] FitLog               │    │ Atur target              │
+│ ┌──────────────────────┐ │    │ Isi target harian dan    │
+│ │   ilustrasi denyut   │ │    │ berat badan awal.        │
+│ └──────────────────────┘ │    │ ┌──────────────────────┐ │
+│ Kebugaran harianmu       │    │ │Target kalori harian  │ │
+│ dalam satu catatan.      │    │ │2.100            kkal │ │
+│ Catat makanan, latihan,  │    │ └──────────────────────┘ │
+│ dan berat badan. ...     │    │ │Berat badan awal   kg │ │
+│                          │    │ Makronutrien opsional    │
+│ [ Mulai atur target ]    │    │ │Protein / Karbohidrat / │
+└──────────────────────────┘    │ │Lemak (g)               │
+                                │ [ Simpan dan lanjut ]    │
+                                │ [      Kembali      ]    │
+                                └──────────────────────────┘
+```
+
+- Field memakai gaya kaca dengan label di dalam kotak; error tampil di bawah kotak.
+- Simpan → membuat `daily_target` (id = 1) dan `weight_entry` hari ini dengan berat awal → `router.replace('/(tabs)')`.
+- Tombol aktif walau field kosong; validasi muncul saat ditekan. Kembali → layar Mulai.
+- testID: `welcome-start`, `target-form-calorie|weight|protein|carbs|fat`, `target-form-save`, `target-form-secondary`.
+
+### 5.2 Hari Ini (Dashboard) — `(tabs)/index.tsx` (Anggota 1)
 
 ```
 ┌────────────────────────────────┐
-│                                │
-│          🥗  FitLog            │
-│  Catat makan, latihan, dan     │
-│  berat badan dalam satu tempat │
-│                                │
-│  Target Harian                 │
-│  Target Kalori *               │
-│  ┌──────────────────────────┐  │
-│  │ 2000                kkal │  │
-│  └──────────────────────────┘  │
-│                                │
-│  Target Makro (opsional)       │
-│  ┌────────┐┌────────┐┌───────┐ │
-│  │Protein ││Karbo   ││Lemak  │ │
-│  │ 120  g ││ 250  g ││ 60  g │ │
-│  └────────┘└────────┘└───────┘ │
-│                                │
-│  Berat Awal *                  │
-│  ┌──────────────────────────┐  │
-│  │ 72,5                  kg │  │
-│  └──────────────────────────┘  │
-│                                │
-│  FitLog hanya alat pencatatan, │
-│  bukan pengganti saran dokter  │
-│  atau ahli gizi.               │
-│                                │
-│  [          Simpan          ]  │
-└────────────────────────────────┘
-```
-
-- Simpan → membuat `daily_target` dan `weight_entry` hari ini dengan berat awal → `router.replace('/(tabs)')`.
-- Tombol aktif walau field kosong; validasi muncul saat ditekan.
-
-### 5.2 Beranda (Dashboard) — `(tabs)/index.tsx` (Anggota 1)
-
-```
-┌────────────────────────────────┐
-│ Hari ini                    ⚙  │
-│ Senin, 24 November 2026        │
-│                                │
+│ [▮] FitLog                  ⚙  │
+│ Selasa, 24 November            │
+│ Ringkasan hari ini             │
 │ ┌────────────────────────────┐ │
-│ ▌ Sisa Kalori                │ │
-│ ▌        750                 │ │
-│ ▌ 1.250 / 2.000 kkal         │ │
-│ ▌ ██████████████░░░░░░  62%  │ │
+│ │ KALORI HARI INI    ◜ 70% ◝ │ │
+│ │ 1.480                target│ │
+│ │ dari 2.100 kkal            │ │
+│ │ 620 kkal tersisa           │ │
+│ │ ────────────────────────── │ │
+│ │ Protein   Karbo    Lemak   │ │
+│ │ 82/120 g  176/240g 46/70 g │ │
+│ │ ▰▰▰▱      ▰▰▰▱     ▰▰▱     │ │
 │ └────────────────────────────┘ │
-│                                │
-│ ┌────────┐┌────────┐┌────────┐ │
-│ │Protein ││Karbo   ││Lemak   │ │
-│ │ 80/120g││150/250g││ 40/60g │ │
-│ │ ████░░ ││ ███░░░ ││ ████░░ │ │
-│ └────────┘└────────┘└────────┘ │
-│                                │
-│ ┌─────────────┐┌─────────────┐ │
-│ ▌ Latihan     ││▌ Berat       │ │
-│ ▌ 45 mnt      ││▌ 72,1 kg     │ │
-│ ▌ hari ini    ││▌ −0,4 dari   │ │
-│ ▌ 3 sesi ·    ││▌   awal      │ │
-│ ▌ 2j 10m/mgg  ││▌ 23 Nov      │ │
-│ └─────────────┘└─────────────┘ │
-│                                │
-│ Catat cepat                    │
-│ [+ Makanan][+ Latihan][+ Berat]│
+│ Aksi cepat                     │
+│ [+ Catat ][+ Catat ][+ Catat ] │
+│ [Makanan ][Latihan ][Berat bdn]│
+│ Progres                        │
+│ [Latihan hari ini][Berat akhir]│
+│ [35 menit        ][71,2 kg    ]│
 ├────────────────────────────────┤
-│ Hari ini Makanan Latihan Berat│
+│ Hari ini Makanan Latihan Berat │
 └────────────────────────────────┘
 ```
 
-- Card makro hanya tampil untuk target yang diisi; bila tidak ada target makro, tampilkan total gram tanpa progress bar.
-- Kalori melewati target → angka utama berubah jadi "Lebih 150 kkal" dengan warna `warning`.
-- Card Latihan/Berat → ketuk membuka tab terkait.
-- testID: `dashboard-calorie-summary`, `dashboard-quick-food`, `dashboard-quick-workout`, `dashboard-quick-weight`.
+- Angka besar = kalori yang sudah dikonsumsi hari ini (Σ kalori × porsi); cincin = persen dari target.
+- Makro tanpa target diisi: tampil total gram saja, tanpa progress bar.
+- Kalori melewati target → baris bawah jadi "Lebih 150 kkal" dengan warna `warning`, cincin ikut `warning`.
+- Kartu Latihan/Berat dan aksi cepat membuka tab terkait (aksi cepat akan membuka form saat route form ada). ⚙ membuka `/settings`.
+- testID: `dashboard-calorie-summary`, `dashboard-calorie-left`, `dashboard-quick-food|workout|weight`, `dashboard-settings`.
 
 ### 5.3 Daftar Makanan — `(tabs)/food.tsx` (Anggota 2)
 
@@ -515,7 +499,7 @@ Dialog timpa (tanggal sudah punya entri):
 
 ### 5.12 Pengaturan Target — `settings.tsx` (Anggota 1)
 
-Sama dengan form onboarding tanpa teks sambutan; judul "Target Harian", tombol "Simpan Perubahan". Bagian bawah (bonus) berisi pengaturan pengingat:
+Komponen `TargetForm` yang sama dengan onboarding, tanpa tombol Kembali; judul header "Target Harian", tombol "Simpan Perubahan". Bagian bawah (bonus) berisi pengaturan pengingat:
 
 ```
 │ Pengingat (bonus)              │
@@ -569,7 +553,7 @@ Label ini dipakai juga oleh flow Maestro, jadi jangan diubah tanpa memperbarui t
 |---|---|
 | Tab | Hari ini · Makanan · Latihan · Berat |
 | Waktu makan | Sarapan · Makan Siang · Makan Malam · Camilan |
-| Tombol onboarding | Mulai · Simpan |
+| Tombol onboarding | Mulai atur target · Simpan dan lanjut · Kembali |
 | Simpan makanan | Simpan Makanan |
 | Simpan latihan | Simpan Latihan |
 | Simpan berat | Simpan |

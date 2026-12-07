@@ -1,5 +1,5 @@
 import { PlaceholderScreen } from '@/components/placeholder-screen';
 
 export default function Screen() {
-  return <PlaceholderScreen title="Berat badan" icon="scalemass" />;
+  return <PlaceholderScreen title="Berat badan" icon="scale-bathroom" />;
 }

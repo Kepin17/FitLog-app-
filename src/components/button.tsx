@@ -1,7 +1,6 @@
 import { ActivityIndicator, Pressable, type PressableProps } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type Props = Omit<PressableProps, 'children'> & {
@@ -22,8 +21,8 @@ export function Button({ label, variant = 'primary', loading, disabled, style, .
       disabled={off}
       style={(s) => [
         {
-          minHeight: 52,
-          borderRadius: Radius.md,
+          minHeight: variant === 'secondary' ? 50 : 54,
+          borderRadius: variant === 'secondary' ? 20 : 27,
           backgroundColor: s.pressed && variant === 'secondary' ? theme.backgroundSelected : bg,
           borderWidth: variant === 'secondary' ? 1 : 0,
           borderColor: theme.border,
