@@ -7,22 +7,35 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
-export const Colors = {
-  light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
-  },
-  dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
-  },
+/** Palet "mint gelap" dari Figma. Aplikasi hanya punya satu tema (gelap); light/dark diisi sama. */
+const palette = {
+  text: '#F0FFF8',
+  textSecondary: '#AFC6C0',
+  background: '#0B1A1A',
+  /** Permukaan kaca: card, input, tombol sekunder */
+  backgroundElement: 'rgba(189,255,227,0.09)',
+  /** Aktif / pressed (tab aktif, segmen terpilih) */
+  backgroundSelected: 'rgba(183,246,139,0.13)',
+  /** Card utama yang menonjol (ringkasan kalori) */
+  surfaceStrong: 'rgba(123,202,177,0.16)',
+  /** Bar tab melayang */
+  nav: 'rgba(32,59,54,0.91)',
+  /** Rel progress bar */
+  track: '#527269',
+  border: 'rgba(212,255,240,0.18)',
+  primary: '#B7F68B',
+  onPrimary: '#0B1A1A',
+  food: '#FFC99D',
+  workout: '#B7F68B',
+  weight: '#C7B7FF',
+  warning: '#FFC25C',
+  danger: '#FF8A8A',
 } as const;
+
+export const Colors = { light: palette, dark: palette } as const;
+
+/** Gradien latar layar (Figma "Gradien latar"). */
+export const BackgroundGradient = ['#183937', '#0D201F', '#0A1819'] as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
@@ -59,6 +72,21 @@ export const Spacing = {
   four: 24,
   five: 32,
   six: 64,
+} as const;
+
+export const Radius = { sm: 14, md: 16, lg: 22, nav: 24 } as const;
+
+/** Nama font DM Sans (dimuat di app/_layout.tsx). Bobot dipilih lewat fontFamily, bukan fontWeight. */
+export const Font = { regular: 'DMSans_400Regular', medium: 'DMSans_500Medium', bold: 'DMSans_700Bold' } as const;
+
+/** Tipografi (DESIGN.md §2.2). */
+export const Type = {
+  display: { fontFamily: Font.bold, fontSize: 51, lineHeight: 56, letterSpacing: -2 },
+  title: { fontFamily: Font.bold, fontSize: 32, lineHeight: 38, letterSpacing: -0.8 },
+  heading: { fontFamily: Font.bold, fontSize: 21, lineHeight: 28 },
+  body: { fontFamily: Font.regular, fontSize: 16, lineHeight: 24 },
+  label: { fontFamily: Font.medium, fontSize: 13, lineHeight: 18 },
+  caption: { fontFamily: Font.medium, fontSize: 11, lineHeight: 14 },
 } as const;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;

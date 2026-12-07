@@ -20,54 +20,59 @@ Dokumen rancangan UI untuk FitLog. Belum diimplementasikan. Sumber requirement: 
 
 - **Catat dalam ≤ 3 ketukan.** Dari dashboard, setiap jenis catatan bisa dibuka dengan satu tombol aksi cepat.
 - **Angka besar, label kecil.** Pengguna melihat kalori, durasi, dan berat sekilas.
-- **Satu warna per domain.** Makanan = oranye, Latihan = biru, Berat = ungu. Warna utama (hijau) untuk aksi.
+- **Satu warna per domain.** Makanan = persik, Latihan = mint, Berat = ungu muda. Mint juga warna aksi utama.
 - **Netral, bukan menghakimi.** Tidak ada kata "gagal", "berlebihan", atau saran diet. Melewati target cukup ditandai dengan warna peringatan dan teks faktual.
 - **Native terlebih dahulu.** Pakai tab, header, dan dialog bawaan platform (NativeTabs, `Alert`, modal stack).
-- **Mendukung mode terang dan gelap** mengikuti sistem.
+- **Satu tema: mint gelap dengan permukaan kaca** (sumber: file Figma "FitLog — Desain & Prototipe Mobile"). Tidak ada mode terang; status bar selalu terang.
 
 ## 2. Design Token
 
-Token akan ditulis di `src/constants/theme.ts`, memperluas `Colors` dan `Spacing` yang sudah ada.
+Token ada di `src/constants/theme.ts`. Sumber nilai: file Figma (frame Dashboard). Aplikasi hanya punya satu tema gelap; `Colors.light` dan `Colors.dark` berisi palet yang sama.
 
 ### 2.1 Warna
 
-| Token | Terang | Gelap | Pemakaian |
-|---|---|---|---|
-| `background` | `#FFFFFF` | `#000000` | Latar layar |
-| `backgroundElement` | `#F0F0F3` | `#212225` | Card, input |
-| `backgroundSelected` | `#E0E1E6` | `#2E3135` | Segmen terpilih, pressed |
-| `text` | `#000000` | `#FFFFFF` | Teks utama |
-| `textSecondary` | `#60646C` | `#B0B4BA` | Label, keterangan |
-| `primary` | `#15803D` | `#22C55E` | Tombol utama, progress normal |
-| `onPrimary` | `#FFFFFF` | `#052E16` | Teks di atas tombol utama |
-| `food` | `#C2410C` | `#FB923C` | Aksen makanan |
-| `workout` | `#1D4ED8` | `#60A5FA` | Aksen latihan |
-| `weight` | `#7E22CE` | `#C084FC` | Aksen berat, garis grafik |
-| `warning` | `#B45309` | `#FBBF24` | Kalori melewati target |
-| `danger` | `#B91C1C` | `#F87171` | Tombol hapus, error form |
-| `border` | `#D9D9E0` | `#3A3D42` | Garis input, pemisah |
+| Token | Nilai | Pemakaian |
+|---|---|---|
+| `background` | `#0B1A1A` | Latar layar (dasar gradien) |
+| `BackgroundGradient` | `#183937 → #0D201F → #0A1819` | Gradien latar diagonal di `Screen` |
+| `backgroundElement` | `rgba(189,255,227,0.09)` | Card, input, tombol sekunder (kaca) |
+| `surfaceStrong` | `rgba(123,202,177,0.16)` | Card menonjol (ringkasan kalori) |
+| `backgroundSelected` | `rgba(183,246,139,0.13)` | Tab aktif, segmen terpilih, pressed |
+| `nav` | `rgba(32,59,54,0.91)` | Latar tab bar |
+| `border` | `rgba(212,255,240,0.18)` | Garis tepi card/input, pemisah |
+| `text` | `#F0FFF8` | Teks utama |
+| `textSecondary` | `#AFC6C0` | Label, keterangan, tab tidak aktif |
+| `primary` | `#B7F68B` | Tombol utama, progress normal, tab aktif |
+| `onPrimary` | `#0B1A1A` | Teks di atas `primary` dan `danger` |
+| `track` | `#527269` | Rel progress bar |
+| `food` | `#FFC99D` | Aksen makanan (lemak) |
+| `workout` | `#B7F68B` | Aksen latihan (sama dengan `primary`) |
+| `weight` | `#C7B7FF` | Aksen berat, garis grafik (karbo di dashboard) |
+| `warning` | `#FFC25C` | Kalori melewati target |
+| `danger` | `#FF8A8A` | Tombol hapus, error form |
 
-Semua pasangan teks/latar di atas ditargetkan kontras ≥ 4.5:1 (cek ulang saat implementasi).
+`warning` dan `danger` tidak ada di Figma; nilainya usulan, perlu dicek kontrasnya di atas latar gelap. Warna teks/latar lain ditargetkan kontras ≥ 4.5:1.
 
 ### 2.2 Tipografi
 
-Memakai font sistem (`Fonts.sans`, angka besar pakai `Fonts.rounded`).
+Memakai **DM Sans** (`@expo-google-fonts/dm-sans`: Regular 400, Medium 500, Bold 700), dimuat di `app/_layout.tsx`. Bobot dipilih lewat `fontFamily` (`Font.regular/medium/bold`), bukan `fontWeight`.
 
 | Token | Ukuran / Line height | Berat | Pemakaian |
 |---|---|---|---|
-| `display` | 40 / 48 | 700 | Angka utama (sisa kalori, stopwatch) |
-| `title` | 24 / 32 | 700 | Judul layar |
-| `heading` | 18 / 24 | 600 | Judul card & section |
+| `display` | 51 / 56, spasi huruf -2 | 700 | Angka utama (kalori, stopwatch) |
+| `title` | 32 / 38, spasi huruf -0.8 | 700 | Judul layar |
+| `heading` | 21 / 28 | 700 | Judul section & card |
 | `body` | 16 / 24 | 400 | Teks umum, input |
-| `label` | 14 / 20 | 500 | Label field, keterangan |
-| `caption` | 12 / 16 | 400 | Satuan, timestamp |
+| `label` | 13 / 18 | 500 | Label field, keterangan |
+| `caption` | 11 / 14 | 500 | Satuan, label tab |
 
 Angka memakai `fontVariant: ['tabular-nums']` agar stopwatch dan total tidak bergeser.
 
 ### 2.3 Spasi, Radius, Ukuran
 
-- Spasi memakai `Spacing` yang sudah ada: 2, 4, 8, **16** (padding layar), **24** (jarak antar section), 32, 64.
-- Radius: `sm 8` (input, chip), `md 12` (tombol), `lg 16` (card).
+- Spasi memakai `Spacing`: 2, 4, 8, **16** (padding layar & card), **24** (jarak antar section), 32, 64.
+- Radius: `sm 14` (input, tombol ikon), `md 16` (tombol, tab), `lg 22` (card), `nav 24` (tab bar).
+- Card = latar `backgroundElement` + border 1 dp `border` (tanpa garis aksen kiri).
 - Tinggi minimum area sentuh: **48 dp**. Tombol utama tinggi 52 dp.
 - Lebar konten maksimum `MaxContentWidth = 800` (tablet/web).
 
@@ -77,7 +82,7 @@ Pakai `expo-symbols` (SF Symbols di iOS, Material Symbols di Android) yang sudah
 
 | Konteks | Ikon |
 |---|---|
-| Beranda | house |
+| Hari ini (Beranda) | house |
 | Makanan | fork.knife / restaurant |
 | Latihan | figure.run / directions_run |
 | Berat | scalemass / monitor_weight |
@@ -93,13 +98,14 @@ Dimiliki Anggota 1, dipakai semua anggota. Letak: `src/components/`.
 
 | Komponen | Props utama | Keterangan |
 |---|---|---|
-| `Screen` | `children`, `scroll?` | Safe area + padding 16 + latar `background` |
-| `Card` | `title?`, `accent?`, `onPress?` | Latar `backgroundElement`, radius 16, garis aksen kiri 4 dp opsional |
+| `Screen` | `children`, `scroll?` | Safe area + padding 16 + gradien latar + status bar terang |
+| `Card` | `title?`, `strong?`, `onPress?` | Kaca `backgroundElement` (atau `surfaceStrong`), radius 22, border 1 dp |
 | `Button` | `variant: primary \| secondary \| danger`, `label`, `loading?` | Tinggi 52, disabled saat loading |
 | `TextField` | `label`, `value`, `error?`, `unit?`, `keyboardType` | Label di atas, satuan di kanan, error merah di bawah |
 | `SegmentedControl` | `options`, `value`, `onChange` | Untuk waktu makan & rentang 7/30 hari |
 | `ProgressBar` | `value`, `max`, `color` | Berubah ke `warning` bila `value > max` |
 | `StatTile` | `label`, `value`, `unit`, `accent` | Angka besar + label kecil |
+| `ScreenHeader` | `title`, `subtitle?`, `right?` | Judul layar + slot aksi kanan |
 | `ListRow` | `title`, `subtitle?`, `trailing?`, `onPress` | Baris daftar entri |
 | `EmptyState` | `icon`, `title`, `message`, `actionLabel?`, `onAction?` | Lihat §6 |
 | `confirmDelete(name)` | fungsi | Membungkus `Alert.alert` dengan tombol Batal / Hapus (destructive) |
@@ -118,10 +124,10 @@ Kalori per porsi
 
 ```
 ┌──────────────────────────────────┐
-▌ Kalori hari ini                  │
-▌ 1.250 / 2.000 kkal               │
-▌ ███████████████░░░░░░░░░  62%    │
-▌ Sisa 750 kkal                    │
+  Kalori hari ini                  │
+  1.250 / 2.000 kkal               │
+  ███████████████░░░░░░░░░  62%    │
+  Sisa 750 kkal                    │
 └──────────────────────────────────┘
 ```
 
@@ -132,7 +138,7 @@ Kalori per porsi
   pertama ──▶│  Onboarding  │── Simpan ──┐
   kali       └──────────────┘            ▼
                     ┌────────── Tab Bar ──────────────────────────┐
-                    │ Beranda │ Makanan │ Latihan │ Berat          │
+                    │ Hari ini │ Makanan │ Latihan │ Berat          │
                     └────┬────────┬─────────┬─────────┬───────────┘
                          │        │         │         │
          ⚙ Pengaturan ◀──┤        ├─▶ Detail Makanan  ├─▶ Form Berat (modal)
@@ -146,7 +152,7 @@ Kalori per porsi
 | Route | Layar | Presentasi |
 |---|---|---|
 | `/onboarding` | Onboarding | Stack, tanpa tombol kembali |
-| `/(tabs)` | Beranda | Tab |
+| `/(tabs)` | Hari ini (Beranda) | Tab |
 | `/(tabs)/food` | Daftar Makanan | Tab |
 | `/(tabs)/workout` | Daftar Latihan | Tab |
 | `/(tabs)/weight` | Berat & Tren | Tab |
@@ -232,7 +238,7 @@ Satu layar, scroll. Tombol "Mulai" di layar sambutan lalu form.
 │ Catat cepat                    │
 │ [+ Makanan][+ Latihan][+ Berat]│
 ├────────────────────────────────┤
-│ Beranda  Makanan  Latihan Berat│
+│ Hari ini Makanan Latihan Berat│
 └────────────────────────────────┘
 ```
 
@@ -269,7 +275,7 @@ Satu layar, scroll. Tombol "Mulai" di layar sambutan lalu form.
 │ Camilan                   0    │
 │   Belum ada catatan  [+ Tambah]│
 ├────────────────────────────────┤
-│ Beranda  Makanan  Latihan Berat│
+│ Hari ini Makanan Latihan Berat│
 └────────────────────────────────┘
 ```
 
@@ -384,7 +390,7 @@ Pakai `Alert.alert` native; tombol Hapus `style: 'destructive'`. Setelah hapus �
 │ │ 17:00 · 1 j 05 mnt         │ │
 │ └────────────────────────────┘ │
 ├────────────────────────────────┤
-│ Beranda  Makanan  Latihan Berat│
+│ Hari ini Makanan Latihan Berat│
 └────────────────────────────────┘
 ```
 
@@ -468,7 +474,7 @@ Jika dibuka dari stopwatch: durasi terisi otomatis (jam/menit/detik) dan `starte
 │ │ Min, 23 Nov   72,3 kg  +0,1 ›│
 │ │ Sab, 22 Nov   72,2 kg  −0,3 ›│
 ├────────────────────────────────┤
-│ Beranda  Makanan  Latihan Berat│
+│ Hari ini Makanan Latihan Berat│
 └────────────────────────────────┘
 ```
 
@@ -561,7 +567,7 @@ Label ini dipakai juga oleh flow Maestro, jadi jangan diubah tanpa memperbarui t
 
 | Kunci | Teks |
 |---|---|
-| Tab | Beranda · Makanan · Latihan · Berat |
+| Tab | Hari ini · Makanan · Latihan · Berat |
 | Waktu makan | Sarapan · Makan Siang · Makan Malam · Camilan |
 | Tombol onboarding | Mulai · Simpan |
 | Simpan makanan | Simpan Makanan |
