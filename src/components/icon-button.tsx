@@ -1,5 +1,4 @@
-import { Pressable } from 'react-native';
-
+import { PressableScale } from '@/components/motion';
 import { Icon, type IconName } from '@/components/icon';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -7,7 +6,7 @@ import { useTheme } from '@/hooks/use-theme';
 export function IconButton({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {
   const theme = useTheme();
   return (
-    <Pressable
+    <PressableScale
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -24,6 +23,6 @@ export function IconButton({ icon, label, onPress, testID }: { icon: IconName; l
         justifyContent: 'center',
       })}>
       <Icon name={icon} color={theme.primary} />
-    </Pressable>
+    </PressableScale>
   );
 }

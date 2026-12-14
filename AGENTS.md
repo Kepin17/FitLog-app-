@@ -61,7 +61,7 @@ Jika kode dan dokumen bertentangan, ikuti dokumen lalu laporkan perbedaannya. Ja
 |---|---|---|
 | Framework | Expo SDK 58, React Native 0.88, TypeScript | Sudah terpasang |
 | Navigasi | Expo Router (`src/app/`), `NativeTabs` untuk tab utama | Sudah terpasang |
-| Database lokal | `expo-sqlite` | Pasang via `npx expo install expo-sqlite` |
+| Backend & auth | Supabase (Postgres + RLS + Auth OTP email via SMTP Hostinger) | `src/lib/supabase.ts`; kunci di `.env.local` (lihat `.env.example`); menggantikan expo-sqlite |
 | Grafik berat | `react-native-svg` + garis sederhana buatan sendiri | Hindari library chart besar |
 | Scan barcode (bonus) | `expo-camera` | Butuh development build |
 | Pengingat (bonus) | `expo-notifications` | Butuh development build |
@@ -108,7 +108,7 @@ src/
 ## Aturan Data (keputusan yang mengikat)
 
 - **Kalori & makro di `food_entry` adalah per porsi.** Total entri = nilai × `servings`. Semua agregasi wajib lewat `src/lib/calc.ts`.
-- Tanggal disimpan sebagai string ISO lokal. `weight_entry.date` berformat `YYYY-MM-DD` dengan constraint `UNIQUE` di SQLite — jangan hanya dicek di aplikasi.
+- Tanggal disimpan sebagai string ISO lokal. `weight_entry.date` berformat `YYYY-MM-DD` dengan constraint `UNIQUE(user_id, date)` di Postgres — jangan hanya dicek di aplikasi.
 - "Hari ini" dan "minggu ini" memakai zona waktu perangkat. Minggu = **Senin 00:00 – Minggu 23:59**.
 - `duration_seconds` adalah durasi bersih (tanpa jeda). Stopwatch menghitung dari selisih timestamp, bukan dari jumlah tick interval.
 - `daily_target` hanya satu baris (`id = 1`).

@@ -1,19 +1,21 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { View } from 'react-native';
 import { Icon } from '@/components/icon';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { useGradients, useTheme } from '@/hooks/use-theme';
 
 /** Logo FitLog: kotak mint + nama. */
 export function BrandMark() {
   const theme = useTheme();
+  const grad = useGradients();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two + 2 }}>
-      <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' }}>
+      <LinearGradient colors={grad.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name="pulse" color={theme.onPrimary} />
-      </View>
-      <ThemedText type="heading" style={{ fontSize: 23 }}>
+      </LinearGradient>
+      <ThemedText type="heading" style={{ fontSize: 22, letterSpacing: -0.4 }}>
         FitLog
       </ThemedText>
     </View>

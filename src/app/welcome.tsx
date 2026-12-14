@@ -1,4 +1,5 @@
-import { router } from 'expo-router';
+
+import { pushOnce } from '@/lib/nav-guard';
 import { View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 
@@ -45,7 +46,7 @@ export default function Welcome() {
         </ThemedText>
       </View>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Button testID="welcome-start" label="Mulai atur target" onPress={() => router.push('/onboarding')} />
+        <Button testID="welcome-start" label="Mulai atur target" onPress={() => pushOnce('/onboarding')} />
       </View>
     </Screen>
   );

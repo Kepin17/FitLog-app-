@@ -1,5 +1,4 @@
 import { router } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
 import { View } from 'react-native';
 
 import { Screen } from '@/components/screen';
@@ -9,7 +8,6 @@ import { Spacing } from '@/constants/theme';
 import { saveTarget } from '@/db/target';
 
 export default function Onboarding() {
-  const db = useSQLiteContext();
   return (
     <Screen scroll>
       <View style={{ gap: Spacing.one }}>
@@ -25,7 +23,7 @@ export default function Onboarding() {
         secondaryLabel="Kembali"
         onSecondary={() => router.back()}
         onSubmit={async (v) => {
-          await saveTarget(db, v);
+          await saveTarget(v, true);
           // Bersihkan stack (welcome/onboarding) agar tombol back tidak kembali ke sana.
           router.dismissAll();
           router.replace('/(tabs)');

@@ -1,80 +1,359 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { pushOnce } from '@/lib/nav-guard';
+import { useState } from "react";
+import { Pressable, View } from "react-native";
 
-import { Card } from '@/components/card';
-import { EmptyState } from '@/components/empty-state';
-import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
-import { ListRow } from '@/components/list-row';
-import { Screen } from '@/components/screen';
-import { ThemedText } from '@/components/themed-text';
-import { Font, Spacing } from '@/constants/theme';
-import { listFoodForDay, MEALS, type FoodEntry } from '@/db/food';
-import { getTarget } from '@/db/target';
-import { foodTotals } from '@/lib/calc';
-import { dateKey, formatDayMonth, formatTime } from '@/lib/date';
-import { formatNumber } from '@/lib/format';
-import { useTheme } from '@/hooks/use-theme';
+import { AiSuggestCard } from "@/components/ai-suggest-card";
+import { confirmDelete } from "@/components/confirm-delete";
+import { CategoryToggle } from "@/components/category-toggle";
+import { EmptyState } from "@/components/empty-state";
+import { FoodAnalyticsCard } from "@/components/food-analytics";
+import { DateField } from "@/components/date-field";
+import { Icon } from "@/components/icon";
+import { IconButton } from "@/components/icon-button";
+import { ListRow } from "@/components/list-row";
+import { SwipeRow, type SwipeAction } from "@/components/swipe-row";
+import { LoadFailed } from "@/components/load-state";
+import { OfflineBanner } from '@/components/offline-banner';
+import { usePending } from '@/lib/outbox';
+import { ProfileButton } from "@/components/profile-button";
+import { ListSkeleton } from '@/components/skeletons';
+import { Screen } from "@/components/screen";
+import { ThemedText } from "@/components/themed-text";
+import { Font, Spacing } from "@/constants/theme";
+import { appAlert } from "@/lib/dialog";
+import {
+  deleteFood,
+  listFoodBetween,
+  MEALS,
+  type Category,
+  type FoodEntry,
+} from "@/db/food";
+import { getTarget } from "@/db/target";
+import { useLoad } from "@/hooks/use-load";
+import { useTheme } from "@/hooks/use-theme";
+import { filterCategory, foodAnalytics, foodTotals } from "@/lib/calc";
+import {
+  addDays,
+  dateKey,
+  formatDateLong,
+  formatDayMonth,
+  formatTime,
+} from "@/lib/date";
+import { formatNumber } from "@/lib/format";
 
+type Period = "today" | "week";
 const servingsText = (s: number) => `${formatNumber(s, 2)} porsi`;
 
-export default function FoodList() {
-  const db = useSQLiteContext();
+function Row({ f, onChanged }: { f: FoodEntry; onChanged: () => void }) {
   const theme = useTheme();
-  const [rows, setRows] = useState<FoodEntry[] | null>(null);
-  const [target, setTarget] = useState<number | null>(null);
-
-  useFocusEffect(
-    useCallback(() => {
-      Promise.all([listFoodForDay(db, dateKey()), getTarget(db)]).then(([r, t]) => {
-        setRows(r);
-        setTarget(t?.calorie_target ?? null);
-      });
-    }, [db]),
+  const drink = f.category === "drink";
+  const actions: SwipeAction[] = [
+    {
+      label: "Edit",
+      icon: "pencil-outline",
+      testID: `food-row-edit-${f.id}`,
+      onPress: () =>
+        pushOnce({ pathname: "/food/form", params: { id: String(f.id) } }),
+    },
+    {
+      label: "Hapus",
+      icon: "trash-can-outline",
+      danger: true,
+      testID: `food-row-delete-${f.id}`,
+      onPress: async () => {
+        if (!(await confirmDelete(f.name, "Hapus"))) return;
+        try {
+          await deleteFood(f.id);
+        } catch {
+          appAlert("Gagal menghapus", "Periksa koneksi lalu coba lagi.");
+        }
+        onChanged();
+      },
+    },
+  ];
+  return (
+    <SwipeRow testID={`food-swipe-${f.id}`} actions={actions}>
+      {(openMenu) => (
+        <ListRow
+          onLongPress={openMenu}
+          testID={`food-row-${f.id}`}
+          title={f.name}
+          subtitle={`${formatTime(f.date)} · ${servingsText(f.servings)} · ${drink ? "Minuman" : "Makanan"}${f.components ? ` · ${f.components.length} komponen` : ""}`}
+          onPress={() =>
+            pushOnce({
+              pathname: "/food/[id]",
+              params: { id: String(f.id) },
+            })
+          }
+          trailing={
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: Spacing.one,
+              }}
+            >
+              <ThemedText
+                type="label"
+                themeColor="primary"
+                style={{ fontFamily: Font.bold }}
+              >
+                {formatNumber(Math.round(f.calories * f.servings))} kkal
+              </ThemedText>
+              <Icon
+                name="chevron-right"
+                size={20}
+                color={theme.textSecondary}
+              />
+            </View>
+          }
+        />
+      )}
+    </SwipeRow>
   );
+}
 
-  if (!rows) return <Screen tabbed />;
-  const totals = foodTotals(rows);
-  const add = (meal?: string) => router.push({ pathname: '/food/form', params: meal ? { meal } : {} });
+export default function FoodList() {
+  const theme = useTheme();
+  const [category, setCategory] = useState<Category | "all">("all");
+  const [period, setPeriod] = useState<Period>("today");
+  const [day, setDay] = useState<string | null>(null); // hari terpilih di grafik 7 hari
+  const [sel, setSel] = useState(dateKey()); // tanggal yang dilihat pada mode Harian
+  const { data, error, reload, offline } = useLoad(async () => {
+    const today = dateKey();
+    const weekStart = addDays(today, -6);
+    const [week, older, tg] = await Promise.all([
+      listFoodBetween(weekStart, addDays(today, 1)),
+      sel < weekStart
+        ? listFoodBetween(sel, addDays(sel, 1))
+        : Promise.resolve([]),
+      getTarget(),
+    ]);
+    return [[...older, ...week], tg] as [
+      FoodEntry[],
+      Awaited<ReturnType<typeof getTarget>>,
+    ];
+  }, sel, 'food');
+  const pending = usePending();
+  if (error) return <LoadFailed tabbed onRetry={reload} />;
+  if (!data) return <ListSkeleton tabbed buttons={3} />;
+
+  const [all, t] = data;
+  const today = dateKey();
+  const dates =
+    period === "today"
+      ? [sel]
+      : Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
+  const shownDates = period === "week" && day ? [day] : dates;
+  const rows = filterCategory(all, category).filter((r) =>
+    shownDates.includes(r.date.slice(0, 10)),
+  );
+  const analytics = foodAnalytics(filterCategory(all, category), dates);
+  const add = (meal?: string) =>
+    pushOnce({
+      pathname: "/food/form",
+      params: {
+        ...(meal ? { meal } : {}),
+        ...(category !== "all" ? { category } : {}),
+        ...(period === "today" && sel !== today ? { day: sel } : {}),
+      },
+    });
+  const todayRows = all.filter((r) => r.date.slice(0, 10) === today);
+  const eaten = foodTotals(todayRows);
+  const protLeft =
+    t?.protein_target_g != null
+      ? Math.max(0, Math.round(t.protein_target_g - eaten.protein))
+      : null;
+  const noun =
+    category === "drink"
+      ? "minuman"
+      : category === "food"
+        ? "makanan"
+        : "makanan atau minuman";
 
   return (
     <Screen scroll tabbed>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: Spacing.three,
+        }}
+      >
         <View style={{ flex: 1, gap: Spacing.one }}>
           <ThemedText type="title" accessibilityRole="header">
-            Catatan makanan
+            Catatan
           </ThemedText>
           <ThemedText type="label" themeColor="textSecondary">
-            {formatDayMonth()}
+            {period === "today" && sel !== today
+              ? formatDateLong(sel)
+              : formatDayMonth()}
           </ThemedText>
         </View>
-        <IconButton testID="food-add" icon="plus" label="Tambah makanan" onPress={() => add()} />
+        <IconButton
+          testID="food-scan"
+          icon="barcode-scan"
+          label="Pindai makanan"
+          onPress={() => pushOnce("/food/scan")}
+        />
+        <IconButton
+          testID="food-add"
+          icon="plus"
+          label="Tambah catatan"
+          onPress={() => add()}
+        />
+        <ProfileButton />
       </View>
 
-      <Card strong testID="food-summary" style={{ gap: Spacing.one }}>
-        <ThemedText type="caption" themeColor="primary" style={{ fontFamily: Font.bold, letterSpacing: 0.5 }}>
-          ASUPAN HARI INI
-        </ThemedText>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two }}>
-          <ThemedText type="title" style={{ fontVariant: ['tabular-nums'] }}>
-            {formatNumber(Math.round(totals.calories))}
-          </ThemedText>
-          {target ? (
-            <ThemedText type="body" themeColor="textSecondary">
-              / {formatNumber(target)} kkal
-            </ThemedText>
-          ) : null}
+      {offline || pending > 0 ? <OfflineBanner offline={offline} /> : null}
+
+      <CategoryToggle<Category | "all">
+        testID="food-filter"
+        withAll
+        value={category}
+        onChange={setCategory}
+      />
+
+      <View style={{ flexDirection: "row", gap: Spacing.two }}>
+        {(
+          [
+            ["today", "Harian"],
+            ["week", "7 hari"],
+          ] as const
+        ).map(([k, l]) => {
+          const on = period === k;
+          return (
+            <Pressable
+              key={k}
+              testID={`food-period-${k}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              onPress={() => {
+                setPeriod(k);
+                setDay(null);
+              }}
+              style={{
+                paddingHorizontal: 16,
+                height: 34,
+                borderRadius: 17,
+                justifyContent: "center",
+                borderWidth: 1,
+                borderColor: on ? theme.primaryBorder : theme.border,
+                backgroundColor: on ? theme.backgroundSelected : "transparent",
+              }}
+            >
+              <ThemedText
+                type="label"
+                style={{
+                  fontFamily: Font.bold,
+                  color: on ? theme.primary : theme.textSecondary,
+                }}
+              >
+                {l}
+              </ThemedText>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {period === "today" ? (
+        <View
+          testID="food-date-nav"
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: Spacing.two,
+          }}
+        >
+          <IconButton
+            testID="food-date-prev"
+            icon="chevron-left"
+            label="Hari sebelumnya"
+            onPress={() => setSel(addDays(sel, -1))}
+          />
+          <View style={{ flex: 1 }}>
+            <DateField
+              testID="food-date"
+              label="Tanggal"
+              value={sel}
+              onChange={setSel}
+            />
+          </View>
+          <IconButton
+            testID="food-date-next"
+            icon="chevron-right"
+            label="Hari berikutnya"
+            onPress={() => sel < today && setSel(addDays(sel, 1))}
+          />
         </View>
-        <ThemedText type="label" themeColor="textSecondary">
-          Protein {Math.round(totals.protein)} g · Karbo {Math.round(totals.carbs)} g · Lemak {Math.round(totals.fat)} g
-        </ThemedText>
-      </Card>
+      ) : null}
+      {period === "today" && sel !== today ? (
+        <Pressable
+          testID="food-date-today"
+          accessibilityRole="button"
+          onPress={() => setSel(today)}
+          style={{
+            alignSelf: "flex-start",
+            paddingHorizontal: 14,
+            height: 32,
+            borderRadius: 16,
+            justifyContent: "center",
+            backgroundColor: theme.backgroundSelected,
+          }}
+        >
+          <ThemedText
+            type="label"
+            themeColor="primary"
+            style={{ fontFamily: Font.bold }}
+          >
+            Kembali ke hari ini
+          </ThemedText>
+        </Pressable>
+      ) : null}
+
+      <FoodAnalyticsCard
+        a={analytics}
+        target={t?.calorie_target ?? null}
+        macroTargets={{
+          protein: t?.protein_target_g ?? null,
+          carbs: t?.carbs_target_g ?? null,
+          fat: t?.fat_target_g ?? null,
+        }}
+        period={period}
+        showSplit={category === "all"}
+        day={period === "week" ? day : null}
+        onDay={setDay}
+      />
+
+      {t ? (
+        <AiSuggestCard
+          ctx={{
+            remaining_kcal: Math.max(
+              0,
+              Math.round(t.calorie_target - eaten.calories),
+            ),
+            remaining_protein_g: protLeft,
+            pref: category === "all" ? "any" : category,
+            eaten: todayRows.slice(0, 10).map((r) => r.name),
+          }}
+        />
+      ) : null}
 
       {rows.length === 0 ? (
-        <EmptyState icon="silverware-fork-knife" title="Belum ada makanan" message="Catat makanan pertamamu hari ini." actionLabel="+ Tambah Makanan" onAction={() => add()} />
-      ) : (
+        <EmptyState
+          icon={category === "drink" ? "cup-water" : "silverware-fork-knife"}
+          title={`Belum ada ${noun}`}
+          message={
+            period === "today"
+              ? sel === today
+                ? `Catat ${noun} pertamamu hari ini.`
+                : `Belum ada ${noun} tercatat pada ${formatDateLong(sel)}.`
+              : `Tidak ada ${noun} dalam 7 hari terakhir.`
+          }
+          actionLabel="+ Tambah Catatan"
+          onAction={() => add()}
+        />
+      ) : period === "today" ? (
         MEALS.map((m) => {
           const items = rows.filter((r) => r.meal_type === m.value);
           return (
@@ -88,44 +367,52 @@ export default function FoodList() {
                   accessibilityRole="button"
                   onPress={() => add(m.value)}
                   style={({ pressed }) => ({
-                    flexDirection: 'row',
-                    alignItems: 'center',
+                    flexDirection: "row",
+                    alignItems: "center",
                     gap: Spacing.two,
                     minHeight: 48,
                     paddingHorizontal: Spacing.three,
                     borderRadius: 22,
                     borderWidth: 1,
-                    borderStyle: 'dashed',
+                    borderStyle: "dashed",
                     borderColor: theme.border,
                     opacity: pressed ? 0.6 : 1,
-                  })}>
-                  <ThemedText type="label" themeColor="textSecondary" style={{ flex: 1 }}>
+                  })}
+                >
+                  <ThemedText
+                    type="label"
+                    themeColor="textSecondary"
+                    style={{ flex: 1 }}
+                  >
                     Belum ada catatan
                   </ThemedText>
                   <Icon name="plus" size={18} color={theme.primary} />
-                  <ThemedText type="label" themeColor="primary" style={{ fontFamily: Font.bold }}>
+                  <ThemedText
+                    type="label"
+                    themeColor="primary"
+                    style={{ fontFamily: Font.bold }}
+                  >
                     Tambah
                   </ThemedText>
                 </Pressable>
               ) : (
-                items.map((f) => (
-                  <ListRow
-                    key={f.id}
-                    testID={`food-row-${f.id}`}
-                    title={f.name}
-                    subtitle={`${formatTime(f.date)} · ${servingsText(f.servings)}`}
-                    onPress={() => router.push({ pathname: '/food/[id]', params: { id: String(f.id) } })}
-                    trailing={
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.one }}>
-                        <ThemedText type="label" themeColor="primary" style={{ fontFamily: Font.bold }}>
-                          {formatNumber(Math.round(f.calories * f.servings))} kkal
-                        </ThemedText>
-                        <Icon name="chevron-right" size={20} color={theme.textSecondary} />
-                      </View>
-                    }
-                  />
-                ))
+                items.map((f) => <Row key={f.id} f={f} onChanged={reload} />)
               )}
+            </View>
+          );
+        })
+      ) : (
+        [...shownDates].reverse().map((d) => {
+          const items = rows.filter((r) => r.date.slice(0, 10) === d);
+          if (!items.length) return null;
+          return (
+            <View key={d} style={{ gap: Spacing.two }}>
+              <ThemedText type="body" style={{ fontFamily: Font.bold }}>
+                {d === today ? "Hari ini" : formatDateLong(d)}
+              </ThemedText>
+              {items.map((f) => (
+                <Row key={f.id} f={f} onChanged={reload} />
+              ))}
             </View>
           );
         })

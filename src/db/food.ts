@@ -1,7 +1,8 @@
-import type { SQLiteDatabase } from 'expo-sqlite';
-
 import type { FoodRow } from '@/lib/calc';
-import { localIso } from '@/lib/date';
+import type { Component } from '@/lib/food-scan';
+import { addDays, localIso } from '@/lib/date';
+import { writeOrQueue } from '@/lib/outbox';
+import { ok, supabase, userId } from '@/lib/supabase';
 import type { FoodValues } from '@/lib/validate';
 
 export const MEALS = [
@@ -10,6 +11,12 @@ export const MEALS = [
   { value: 'dinner', label: 'Makan malam' },
   { value: 'snack', label: 'Camilan' },
 ] as const;
+export const CATEGORIES = [
+  { value: 'food', label: 'Makanan', icon: 'silverware-fork-knife' },
+  { value: 'drink', label: 'Minuman', icon: 'cup-water' },
+] as const;
+export type Category = (typeof CATEGORIES)[number]['value'];
+
 export type MealType = (typeof MEALS)[number]['value'];
 export const mealLabel = (m: string) => MEALS.find((x) => x.value === m)?.label ?? m;
 
@@ -18,36 +25,67 @@ export type FoodEntry = FoodRow & {
   id: number;
   date: string; // YYYY-MM-DDTHH:mm:ss lokal
   meal_type: MealType;
+  category: Category;
   name: string;
+  /** Rincian bagian hidangan (induk = entri ini; anak = komponen). Nilai kalori/makro entri = jumlah semua komponen. */
+  components: Component[] | null;
   created_at: string;
   updated_at: string;
 };
 
-const COLS = 'id, date, meal_type, name, calories, protein_g, carbs_g, fat_g, servings, created_at, updated_at';
+const COLS = 'id, date, meal_type, category, name, calories, protein_g, carbs_g, fat_g, servings, components, created_at, updated_at';
 
 /** Entri makanan pada satu hari lokal (YYYY-MM-DD), urut jam. */
-export const listFoodForDay = (db: SQLiteDatabase, day: string) =>
-  db.getAllAsync<FoodEntry>(`SELECT ${COLS} FROM food_entry WHERE substr(date,1,10) = ? ORDER BY date, id`, [day]);
+export async function listFoodForDay(day: string): Promise<FoodEntry[]> {
+  return ok(
+    await supabase
+      .from('food_entry')
+      .select(COLS)
+      .gte('date', `${day}T00:00:00`)
+      .lt('date', `${addDays(day, 1)}T00:00:00`)
+      .order('date')
+      .order('id'),
+  ) as FoodEntry[];
+}
 
-export const getFood = (db: SQLiteDatabase, id: number) => db.getFirstAsync<FoodEntry>(`SELECT ${COLS} FROM food_entry WHERE id = ?`, [id]);
+export const getFood = async (id: number): Promise<FoodEntry | null> => ok(await supabase.from('food_entry').select(COLS).eq('id', id).maybeSingle()) as FoodEntry | null;
+
+const fields = (day: string, meal: MealType, v: FoodValues, category: Category) => ({
+  category,
+  date: `${day}T${v.time}:00`,
+  meal_type: meal,
+  name: v.name,
+  calories: v.calories,
+  protein_g: v.protein,
+  carbs_g: v.carbs,
+  fat_g: v.fat,
+  servings: v.servings,
+});
 
 /** `day` = YYYY-MM-DD tempat entri disimpan; jam diambil dari v.time. */
-export async function createFood(db: SQLiteDatabase, day: string, meal: MealType, v: FoodValues): Promise<number> {
+export async function createFood(day: string, meal: MealType, v: FoodValues, category: Category = 'food'): Promise<void> {
   const now = localIso();
-  const r = await db.runAsync(
-    'INSERT INTO food_entry (date, meal_type, name, calories, protein_g, carbs_g, fat_g, servings, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-    [`${day}T${v.time}:00`, meal, v.name, v.calories, v.protein, v.carbs, v.fat, v.servings, now, now],
-  );
-  return r.lastInsertRowId;
+  const uid = await userId();
+  const r = { ...fields(day, meal, v, category), user_id: uid, created_at: now, updated_at: now };
+  await writeOrQueue('food_entry', [r]);
 }
 
-export async function updateFood(db: SQLiteDatabase, id: number, day: string, meal: MealType, v: FoodValues): Promise<void> {
-  await db.runAsync(
-    'UPDATE food_entry SET date=?, meal_type=?, name=?, calories=?, protein_g=?, carbs_g=?, fat_g=?, servings=?, updated_at=? WHERE id = ?',
-    [`${day}T${v.time}:00`, meal, v.name, v.calories, v.protein, v.carbs, v.fat, v.servings, localIso(), id],
-  );
+export async function updateFood(id: number, day: string, meal: MealType, v: FoodValues, category: Category = 'food'): Promise<void> {
+  ok(await supabase.from('food_entry').update({ ...fields(day, meal, v, category), updated_at: localIso() }).eq('id', id));
 }
 
-export async function deleteFood(db: SQLiteDatabase, id: number): Promise<void> {
-  await db.runAsync('DELETE FROM food_entry WHERE id = ?', [id]);
+export async function deleteFood(id: number): Promise<void> {
+  ok(await supabase.from('food_entry').delete().eq('id', id));
+}
+
+/** Entri makanan dengan tanggal di [from, to) (YYYY-MM-DD). */
+export async function listFoodBetween(from: string, to: string): Promise<FoodEntry[]> {
+  return ok(await supabase.from('food_entry').select(COLS).gte('date', `${from}T00:00:00`).lt('date', `${to}T00:00:00`).order('date')) as FoodEntry[];
+}
+
+/** Simpan beberapa item sekaligus (satu insert = atomik; hari, waktu makan, dan jam dibagi). */
+export async function createFoods(day: string, meal: MealType, list: { v: FoodValues; category: Category; components?: Component[] }[]): Promise<void> {
+  const now = localIso();
+  const uid = await userId();
+  await writeOrQueue('food_entry', list.map(({ v, category, components }) => ({ ...fields(day, meal, v, category), ...(components && components.length > 1 ? { components } : {}), user_id: uid, created_at: now, updated_at: now })));
 }

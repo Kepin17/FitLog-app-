@@ -1,8 +1,27 @@
+declare const jest: { mock: (m: string, f: () => unknown) => void };
+jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: () => Promise.resolve(null), setItem: () => Promise.resolve() }));
 import { expect, test } from '@jest/globals';
-import { foodTotals, percentOf, remainingCalories, sumSeconds } from '../calc';
-import { dateKey, startOfWeek, weekRange } from '../date';
-import { formatDuration, formatFixed, formatNumber } from '../format';
-import { parseDecimal, parseTime, validateFood, validateTarget } from '../validate';
+import { mascotState } from '../mascot';
+import { weeklyReport } from '../report';
+import { isNetworkError } from '../net';
+import { buildBadges, calorieGoalDays, currentStreak, levelInfo, longestStreak, streakRun, xpOf } from '../achievements';
+import { dropComponent, sumComponents, applyPortion, batchCost, batchSummary, celebrationSteps, groupByMeal, mealFromHour, normalizeBarcode, parseOffProduct, PORTION_CHOICES } from '../food-scan';
+import { monthGrid, shiftMonth } from '../calendar';
+import { addPoint, EMPTY_TRACK, formatDistance, formatPace, haversine, projectRoute, simplifyRoute } from '../geo';
+import { ARTICLES } from '../articles';
+import { goalDirection, recommend } from '../recommend';
+import { exerciseIcon, searchExercises } from '../exercises';
+import { workoutAnalytics, goalForecast, bmiInfo, filterCategory, foodAnalytics, type CatRow } from '../calc';
+import { foodTotals, percentOf, remainingCalories, secondsPerDay, sumSeconds, weightBounds, weightSeries, weeklyStats } from '../calc';
+import { addDays, dateKey, diffDays, formatWeekRange, startOfWeek, weekDays, weekRange, timeAgo } from '../date';
+import { caloriesBurned, metFor, totalBurned } from '../burn';
+import { cumulative, kmMarks, pointAt } from '../route-replay';
+import { addMonths, formatMonth, monthKey, monthsOf } from '../date';
+import { csvCell, toCsv } from '../export-csv';
+import { buildSchedule, DEFAULT_PREFS } from '../reminders';
+import { recentFoods, validateLibraryFood } from '../food-library';
+import { countStep, formatClock, formatDelta, formatDuration, formatDurationLong, formatFixed, formatNumber } from '../format';
+import { evalMath, resolveMath, parseDecimal, parseTime, validateFood, hasErrors, isValidOtp, rangeHint, maskEmail, passwordStrength, validateEmail, validateLogin, validateNewPassword, validateRegister, validateTarget, validateWeight, validateWorkout, DELETE_PHRASE, isDeletePhrase } from '../validate';
 
 test('foodTotals mengalikan per-porsi dengan servings', () => {
   const t = foodTotals([
@@ -43,10 +62,10 @@ test('parseDecimal menerima koma dan titik', () => {
 });
 
 test('validateTarget', () => {
-  const ok = validateTarget({ calorie: '2000', weight: '72,55', protein: '', carbs: '250', fat: '60' });
-  expect(ok.values).toEqual({ calorie: 2000, weight: 72.6, protein: null, carbs: 250, fat: 60 });
+  const ok = validateTarget({ calorie: '2000', weight: '72,55', height: '170,5', goal: '65', water: '2500', protein: '', carbs: '250', fat: '60' });
+  expect(ok.values).toEqual({ calorie: 2000, weight: 72.6, height: 170.5, goal: 65, water: 2500, protein: null, carbs: 250, fat: 60 });
 
-  const bad = validateTarget({ calorie: '', weight: '10', protein: '-1', carbs: 'x', fat: '' });
+  const bad = validateTarget({ calorie: '', weight: '10', height: '', goal: '', water: '100', protein: '-1', carbs: 'x', fat: '' });
   expect(bad.errors.calorie).toBe('Target kalori wajib diisi');
   expect(bad.errors.weight).toBe('Berat badan awal harus antara 20 dan 300 kg');
   expect(bad.errors.protein).toBe('Protein tidak boleh negatif');
@@ -73,4 +92,479 @@ test('parseTime', () => {
   expect(parseTime('23:59')).toBe('23:59');
   expect(parseTime('24.00')).toBeNull();
   expect(parseTime('7')).toBeNull();
+});
+
+test('validateWorkout', () => {
+  const ok = validateWorkout({ name: ' Lari ', day: '2026-11-24', time: '17.30', minutes: '35', notes: '  ' });
+  expect(ok.values).toEqual({ name: 'Lari', time: '17:30', minutes: 35, notes: null });
+  expect(validateWorkout({ name: '', day: '', time: 'x', minutes: '0', notes: '' }).errors).toMatchObject({ name: 'Jenis latihan wajib diisi', minutes: 'Durasi minimal 1 menit' });
+  expect(validateWorkout({ name: 'a', day: '', time: '07.00', minutes: '721', notes: '' }).errors.minutes).toBe('Durasi maksimal 12 jam (720 menit)');
+});
+
+test('mingguan & format durasi', () => {
+  const days = weekDays(new Date(2026, 10, 25));
+  expect(days[0]).toBe('2026-11-23');
+  expect(days[6]).toBe('2026-11-29');
+  expect(formatWeekRange(new Date(2026, 10, 25))).toBe('23–29 November');
+  expect(formatWeekRange(new Date(2026, 11, 2))).toBe('30 Nov – 6 Des');
+  expect(secondsPerDay([{ date: '2026-11-24T17:30:00', duration_seconds: 2100 }, { date: '2026-11-24T06:00:00', duration_seconds: 60 }, { date: '2026-11-25T06:00:00', duration_seconds: 5 }], days)).toEqual([0, 2160, 5, 0, 0, 0, 0]);
+  expect(formatDurationLong(768)).toBe('12 menit 48 detik');
+  expect(formatClock(768)).toBe('00:12:48');
+});
+
+test('weightSeries & bounds & delta', () => {
+  const entries = [
+    { date: '2026-11-24', weight_kg: 71.2 },
+    { date: '2026-11-21', weight_kg: 71.5 },
+    { date: '2026-11-18', weight_kg: 71.8 },
+    { date: '2026-10-01', weight_kg: 75 },
+  ];
+  const s7 = weightSeries(entries, '2026-11-24', 7);
+  expect(s7.points.map((p) => p.x)).toEqual([0, 3, 6]);
+  expect(s7.diff).toBeCloseTo(-0.6);
+  expect(weightSeries(entries, '2026-11-24', 90).points).toHaveLength(4);
+  expect(weightSeries(entries.slice(0, 1), '2026-11-24', 7).diff).toBeNull();
+  const b = weightBounds([71.2, 71.8]);
+  expect(b.min).toBeLessThan(71.2);
+  expect(b.max).toBeGreaterThan(71.8);
+  expect(weightBounds([70, 70]).max).toBeGreaterThan(70);
+  expect(formatDelta(-0.6)).toBe('−0,6 kg');
+  expect(formatDelta(0.14)).toBe('+0,1 kg');
+  expect(formatDelta(0)).toBe('0,0 kg');
+  expect(addDays('2026-11-01', -1)).toBe('2026-10-31');
+  expect(diffDays('2026-11-18', '2026-11-24')).toBe(6);
+});
+
+test('validateWeight', () => {
+  expect(validateWeight('72,55')).toEqual({ value: 72.6 });
+  expect(validateWeight('')).toEqual({ error: 'Berat badan wajib diisi' });
+  expect(validateWeight('10').error).toBe('Berat badan harus antara 20 dan 300 kg');
+});
+
+test('validasi auth', () => {
+  expect(validateEmail('')).toBe('Email wajib diisi');
+  expect(validateEmail('a@b')).toBe('Format email tidak valid');
+  expect(validateEmail(' user@mail.com ')).toBeUndefined();
+  expect(validateNewPassword('abc123')).toBe('Kata sandi minimal 8 karakter');
+  expect(validateNewPassword('abcdefgh')).toBe('Kata sandi harus memuat huruf dan angka');
+  expect(validateNewPassword('abcdefg1')).toBeUndefined();
+  expect(validateRegister('a@b.co', 'abcdefg1', 'zzz').confirm).toBe('Konfirmasi kata sandi tidak sama');
+  expect(hasErrors(validateRegister('a@b.co', 'abcdefg1', 'abcdefg1'))).toBe(false);
+  expect(hasErrors(validateLogin('', ''))).toBe(true);
+  expect(isValidOtp('123456')).toBe(true);
+  expect(isValidOtp('12345')).toBe(false);
+  expect(isValidOtp('12345a')).toBe(false);
+});
+
+test('passwordStrength & maskEmail', () => {
+  expect(passwordStrength('')).toBe(0);
+  expect(passwordStrength('abc')).toBe(1);
+  expect(passwordStrength('abcdefg1')).toBe(2);
+  expect(passwordStrength('Abcdefg1')).toBe(3);
+  expect(passwordStrength('Abcdefg1!')).toBe(4);
+  expect(maskEmail('budi.santoso@gmail.com')).toBe('b***@gmail.com');
+});
+
+test('rangeHint', () => {
+  expect(rangeHint({ min: 800, max: 10000, unit: 'kkal', required: true })).toBe('Minimum 800, maksimum 10.000 kkal');
+  expect(rangeHint({ min: 0, max: 1000, unit: 'g', required: false })).toBe('Opsional · Minimum 0, maksimum 1.000 g');
+});
+
+test('weeklyStats', () => {
+  const s = weeklyStats({
+    dates: ['2026-12-08', '2026-12-09'],
+    food: [{ date: '2026-12-08T08:00:00', calories: 200, protein_g: 10, carbs_g: 20, fat_g: 5, servings: 2 }],
+    workouts: [{ duration_seconds: 1800 }, { duration_seconds: 900 }],
+    weights: [{ date: '2026-12-08', weight_kg: 72 }, { date: '2026-12-09', weight_kg: 71.5 }],
+    target: { calorie_target: 2000, protein_target_g: null, carbs_target_g: null, fat_target_g: null, start_weight_kg: 73 },
+  });
+  expect(s.days[0]).toMatchObject({ logged: true, kcal: 400, protein: 20 });
+  expect(s.days[1].logged).toBe(false);
+  expect(s.workout).toEqual({ sessions: 2, minutes: 45 });
+  expect(s.weight.changeKg).toBe(-0.5);
+});
+
+test('parseOffProduct', () => {
+  const per = parseOffProduct({ product_name: 'Cokelat', brands: 'Ferrero, Nutella', serving_quantity: 15, serving_size: '15 g', nutriments: { 'energy-kcal_100g': 539, proteins_100g: 6.3, carbohydrates_100g: 57.5, fat_100g: 30.9 } });
+  expect(per).toMatchObject({ name: 'Ferrero Cokelat', calories: 81, protein: 0.9, carbs: 8.6, fat: 4.6, servings: 1, basis: 'Per porsi 15 g' });
+  const p100 = parseOffProduct({ product_name: 'Susu', nutriments: { energy_100g: 418.4, proteins_100g: 3 } });
+  expect(p100).toMatchObject({ calories: 100, protein: 3, basis: 'Per 100 g (ukuran porsi tidak tersedia)' });
+  expect(parseOffProduct({ product_name: 'X', nutriments: {} })).toBeNull();
+  expect(parseOffProduct(null)).toBeNull();
+});
+
+test('normalizeBarcode', () => {
+  expect(normalizeBarcode(' 8999999999999 ')).toBe('8999999999999');
+  expect(normalizeBarcode('01234567890128')).toBe('1234567890128');
+  expect(normalizeBarcode('12345678901234')).toBe('12345678901234');
+  expect(normalizeBarcode('https://x.id/p/1')).toBeNull();
+  expect(normalizeBarcode('1234567')).toBeNull();
+});
+
+test('monthGrid & shiftMonth', () => {
+  const g = monthGrid(2026, 11); // Desember 2026 mulai hari Selasa
+  expect(g.length).toBe(5);
+  expect(g[0][0]).toBeNull();
+  expect(g[0][1]).toEqual({ key: '2026-12-01', day: 1 });
+  expect(g[4][3]).toEqual({ key: '2026-12-31', day: 31 });
+  expect(shiftMonth(2026, 11, 1)).toEqual({ year: 2027, month: 0 });
+  expect(shiftMonth(2026, 0, -1)).toEqual({ year: 2025, month: 11 });
+});
+
+test('foodAnalytics & filterCategory', () => {
+  const r = (date: string, category: 'food' | 'drink', name: string, calories: number, servings = 1): CatRow => ({ date, category, name, calories, servings, protein_g: 10, carbs_g: 20, fat_g: 5 });
+  const rows = [r('2026-12-13T08:00:00', 'food', 'Nasi', 300, 2), r('2026-12-13T09:00:00', 'drink', 'Es Teh', 100), r('2026-12-14T12:00:00', 'food', 'nasi', 300), r('2026-11-01T12:00:00', 'food', 'Lama', 999)];
+  const a = foodAnalytics(rows, ['2026-12-13', '2026-12-14']);
+  expect(a.count).toBe(3);
+  expect(a.split).toEqual({ food: { kcal: 900, count: 2 }, drink: { kcal: 100, count: 1 } });
+  expect(a.days.map((d) => d.kcal)).toEqual([700, 300]);
+  expect(a.avgKcal).toBe(500);
+  expect(a.days[0]).toMatchObject({ food: 600, drink: 100, protein: 30 });
+  expect(a.top[0]).toEqual({ name: 'Nasi', kcal: 900 });
+  expect(a.macroPct.protein + a.macroPct.carbs + a.macroPct.fat).toBeGreaterThanOrEqual(99);
+  expect(filterCategory(rows, 'drink')).toHaveLength(1);
+  expect(foodAnalytics([], ['2026-12-13']).macroPct).toEqual({ protein: 0, carbs: 0, fat: 0 });
+});
+
+test('bmiInfo', () => {
+  const n = bmiInfo(65, 170);
+  expect(n).toMatchObject({ value: 22.5, category: 'normal', healthy: true, deltaKg: 0 });
+  expect(bmiInfo(50, 170)).toMatchObject({ category: 'under', deltaKg: 3.5 });
+  expect(bmiInfo(80, 170)).toMatchObject({ value: 27.7, category: 'obese' });
+  expect(bmiInfo(75, 170).category).toBe('over');
+  expect(n.rangeKg).toEqual({ min: 53.5, max: 72 });
+});
+
+test('searchExercises', () => {
+  expect(searchExercises('')).toHaveLength(36);
+  expect(searchExercises(' LARI ').slice(0, 2)).toEqual(['Lari', 'Lari santai']);
+  expect(searchExercises('tenis')).toEqual(['Tenis', 'Tenis meja']);
+  expect(searchExercises('up')[0]).toBe('Push up');
+  expect(searchExercises('zzz')).toEqual([]);
+});
+
+test('geo', () => {
+  // ~111 m per 0,001° lintang
+  const d = haversine({ lat: 0, lng: 0 }, { lat: 0.001, lng: 0 });
+  expect(d).toBeGreaterThan(110);
+  expect(d).toBeLessThan(112);
+  const pt = (lat: number, t: number, acc: number | null = 5) => ({ lat, lng: 0, t, acc });
+  let tr = addPoint(EMPTY_TRACK, pt(0, 0));
+  tr = addPoint(tr, pt(0.001, 30000)); // 111 m / 30 dtk → diterima
+  expect(tr.distance).toBeGreaterThan(110);
+  expect(addPoint(tr, pt(0.0011, 31000, 80))).toBe(tr); // akurasi buruk
+  expect(addPoint(tr, pt(0.00101, 40000))).toBe(tr); // noise < 3 m
+  expect(addPoint(tr, pt(0.01, 31000))).toBe(tr); // lonjakan
+  expect(formatPace(1000, 330)).toBe("5'30\"");
+  expect(formatPace(10, 60)).toBeNull();
+  expect(formatDistance(850)).toBe('850 m');
+  expect(formatDistance(2350)).toBe('2,35 km');
+  const many = Array.from({ length: 1000 }, (_, i) => ({ lat: i / 1e4, lng: 0 }));
+  const r = simplifyRoute(many, 100);
+  expect(r).toHaveLength(100);
+  expect(r[0]).toEqual([0, 0]);
+  expect(r[99][0]).toBeCloseTo(0.0999, 4);
+  const pr = projectRoute([[0, 0], [0.001, 0.001]], 200, 100);
+  expect(pr).toHaveLength(2);
+  expect(pr[1].y).toBeLessThan(pr[0].y); // utara di atas
+  expect(projectRoute([[0, 0]], 10, 10)).toEqual([]);
+});
+
+test('applyPortion', () => {
+  const r = { source: 'photo' as const, name: 'Nasi', calories: 400, protein: 10, carbs: 60, fat: 8, servings: 1 };
+  expect(applyPortion(r, 1.5).servings).toBe(1.5);
+  expect(applyPortion(r, 0.5).calories).toBe(400); // nilai per porsi tidak berubah
+  expect(PORTION_CHOICES.every((c) => (c.k * 4) % 1 === 0)).toBe(true); // kelipatan 0,25 sesuai validasi porsi
+});
+
+test('goalForecast', () => {
+  const pts = (kgs: number[]) => kgs.map((kg, i) => ({ date: `2026-12-${String(i * 2 + 1).padStart(2, '0')}`, kg }));
+  // turun 0,5 kg tiap 2 hari = 0,25/hari; sekarang 12-13 (7 titik): 72 → 69
+  const f = goalForecast(pts([72, 71.5, 71, 70.5, 70, 69.5, 69]), 65, 72, '2026-12-13');
+  expect(f.status).toBe('on');
+  expect(f.perWeekKg).toBeCloseTo(-1.75, 0);
+  expect(f.etaDate).toBe('2026-12-29'); // 4 kg / 0,25 = 16 hari
+  expect(f.progress).toBeCloseTo(3 / 7, 2);
+  expect(goalForecast(pts([70, 70.5, 71, 71.5]), 65, 72, '2026-12-07').status).toBe('off');
+  expect(goalForecast(pts([70, 69.5]), 65, 72, '2026-12-03').status).toBe('few');
+  expect(goalForecast(pts([66, 65.5, 64.9]), 65, 72, '2026-12-05').status).toBe('reached');
+});
+
+test('streak & badges', () => {
+  const days = ['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-14'];
+  expect(currentStreak(days, '2026-12-14')).toBe(4); // 13 bolong dijembatani pembeku streak
+  expect(currentStreak(['2026-12-12', '2026-12-13'], '2026-12-14')).toBe(2); // hari ini belum dicatat, belum putus
+  expect(currentStreak(['2026-12-10'], '2026-12-14')).toBe(0);
+  expect(longestStreak(days)).toBe(4);
+  expect(calorieGoalDays([{ kcal: 1700 }, { kcal: 900 }, { kcal: 2300 }], 2000)).toBe(1);
+  const b = buildBadges({ streak: 1, longest: 7, calorieGoalDays: 2, workouts: 0, waterGoalDays: 0, weights: 0, loggedDays: 3 });
+  expect(b.filter((x) => x.unlocked).map((x) => x.id)).toEqual(['first', 'streak7']);
+});
+
+test('workoutAnalytics & exerciseIcon', () => {
+  const w = (date: string, t: string, min: number, km: number | null = null) => ({ date, exercise_type: t, duration_seconds: min * 60, distance_m: km == null ? null : km * 1000 });
+  const rows = [w('2026-12-14T07:00:00', 'Lari', 30, 5), w('2026-12-14T18:00:00', 'Yoga', 20), w('2026-12-13T07:00:00', 'lari', 30, 4), w('2026-12-07T07:00:00', 'Lari', 30)];
+  const a = workoutAnalytics(rows, ['2026-12-13', '2026-12-14'], ['2026-12-06', '2026-12-07']);
+  expect(a).toMatchObject({ sessions: 3, seconds: 80 * 60, distanceM: 9000, activeDays: 2, avgSeconds: Math.round((80 * 60) / 3) });
+  expect(a.types[0]).toMatchObject({ name: 'Lari', sessions: 2, pct: 75 });
+  expect(a.prev.seconds).toBe(30 * 60);
+  expect(a.deltaPct).toBe(167);
+  expect(a.days.map((d) => d.sessions)).toEqual([1, 2]);
+  expect(workoutAnalytics([], ['2026-12-14'], ['2026-12-13']).deltaPct).toBeNull();
+  expect(exerciseIcon('Lari santai')).toBe('run');
+  expect(exerciseIcon('Angkat beban')).toBe('dumbbell');
+  expect(exerciseIcon('Futsal')).toBe('soccer');
+});
+
+test('artikel & rekomendasi', () => {
+  expect(new Set(ARTICLES.map((a) => a.id)).size).toBe(ARTICLES.length);
+  for (const a of ARTICLES) expect(a.steps.length).toBeGreaterThan(1);
+  expect(goalDirection(80, 70)).toBe('lose');
+  expect(goalDirection(60, 65)).toBe('gain');
+  expect(goalDirection(70, 70.5)).toBe('maintain');
+  expect(goalDirection(null, 70)).toBeNull();
+  const obese = recommend({ bmi: 'obese', goal: 'lose', recent: [], sessionsThisWeek: 0 }, 20);
+  expect(obese.every((a) => a.impact !== 'tinggi')).toBe(true);
+  expect(obese[0].kind).toBe('kardio');
+  const thin = recommend({ bmi: 'under', goal: 'gain', recent: [], sessionsThisWeek: 1 });
+  expect(thin[0].kind).toBe('kekuatan');
+  const varied = recommend({ bmi: 'normal', goal: 'maintain', recent: ['Jalan cepat'], sessionsThisWeek: 1 }, 20);
+  expect(varied.findIndex((a) => a.exercise === 'Jalan cepat')).toBeGreaterThan(0);
+  expect(recommend({ bmi: null, goal: null, recent: [], sessionsThisWeek: 0 })).toHaveLength(4);
+});
+
+test('frasa hapus akun harus persis', () => {
+  expect(isDeletePhrase(DELETE_PHRASE)).toBe(true);
+  expect(isDeletePhrase('hapus akun saya')).toBe(false);
+  expect(isDeletePhrase(DELETE_PHRASE + ' ')).toBe(false);
+  expect(isDeletePhrase(' ' + DELETE_PHRASE)).toBe(false);
+  expect(isDeletePhrase('')).toBe(false);
+});
+
+test('pembeku streak: satu hari bolong per bulan', () => {
+  // dua bolong di bulan yang sama → pembeku hanya sekali
+  expect(currentStreak(['2026-12-08', '2026-12-10', '2026-12-12'], '2026-12-12')).toBe(2);
+  expect(streakRun(['2026-12-10', '2026-12-12'], '2026-12-12')).toEqual({ n: 2, frozen: ['2026-12-11'] });
+  // bolong dua hari berturut-turut tidak dijembatani
+  expect(currentStreak(['2026-12-09', '2026-12-12'], '2026-12-12')).toBe(1);
+  expect(longestStreak(['2026-12-09', '2026-12-11', '2026-12-13'])).toBe(2);
+  // bulan berbeda → pembeku terisi ulang
+  expect(longestStreak(['2026-11-28', '2026-11-30', '2026-12-02'])).toBe(3);
+});
+
+test('xp & level', () => {
+  expect(levelInfo(0)).toEqual({ level: 1, title: 'Pemula', into: 0, span: 100 });
+  expect(levelInfo(100)).toMatchObject({ level: 2, into: 0, span: 200 });
+  expect(levelInfo(299).level).toBe(2);
+  expect(levelInfo(300).level).toBe(3);
+  expect(levelInfo(300).title).toBe('Pejuang');
+  expect(xpOf({ streak: 0, longest: 0, calorieGoalDays: 2, workouts: 1, waterGoalDays: 2, weights: 1, loggedDays: 3 }, 1)).toBe(30 + 20 + 10 + 10 + 30 + 50);
+});
+
+test('maskot Nyala: suasana mengikuti streak', () => {
+  const base = { name: 'Budi', longest: 0, loggedToday: false, frozeRecently: false, hour: 9 };
+  expect(mascotState({ ...base, streak: 0 }).mood).toBe('sleepy');
+  expect(mascotState({ ...base, streak: 0, longest: 12 })).toMatchObject({ mood: 'sad' });
+  expect(mascotState({ ...base, streak: 3 }).mood).toBe('happy');
+  expect(mascotState({ ...base, streak: 3, hour: 20 }).mood).toBe('sleepy');
+  expect(mascotState({ ...base, streak: 3, loggedToday: true, hour: 20 }).mood).toBe('happy');
+  expect(mascotState({ ...base, streak: 8 }).mood).toBe('proud');
+  expect(mascotState({ ...base, streak: 31 }).mood).toBe('crown');
+  expect(mascotState({ ...base, streak: 5, frozeRecently: true }).mood).toBe('frozen');
+  expect(mascotState({ ...base, streak: 0, longest: 12 }).line).toContain('Budi');
+});
+
+test('timeAgo', () => {
+  const now = Date.parse('2026-12-14T12:00:00Z');
+  expect(timeAgo('2026-12-14T11:59:30Z', now)).toBe('Baru saja');
+  expect(timeAgo('2026-12-14T11:30:00Z', now)).toBe('30 menit lalu');
+  expect(timeAgo('2026-12-14T09:00:00Z', now)).toBe('3 jam lalu');
+  expect(timeAgo('2026-12-12T12:00:00Z', now)).toBe('2 hari lalu');
+});
+
+
+test('deteksi error jaringan (untuk cache & antrean offline)', () => {
+  expect(isNetworkError(new Error('TypeError: Network request failed'))).toBe(true);
+  expect(isNetworkError(new Error('timeout'))).toBe(true);
+  expect(isNetworkError(new Error('Failed to fetch'))).toBe(true);
+  expect(isNetworkError(new Error('new row violates row-level security policy'))).toBe(false);
+  expect(isNetworkError(new Error('duplicate key value'))).toBe(false);
+});
+
+test('laporan mingguan', () => {
+  const week = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'];
+  const r = weeklyReport({
+    week,
+    food: [
+      { date: '2026-12-07T08:00:00', calories: 800, servings: 1 },
+      { date: '2026-12-07T19:00:00', calories: 900, servings: 1 }, // 1700 = tercapai (target 2000)
+      { date: '2026-12-08T12:00:00', calories: 500, servings: 2 }, // 1000 = belum
+      { date: '2026-12-20T12:00:00', calories: 999, servings: 1 }, // di luar minggu
+    ],
+    workouts: [
+      { date: '2026-12-08T06:00:00', duration_seconds: 1800, distance_m: 3200 },
+      { date: '2026-12-08T18:00:00', duration_seconds: 1200, distance_m: null },
+      { date: '2026-12-09T06:00:00', duration_seconds: 600, distance_m: 1000 },
+    ],
+    weights: [
+      { date: '2026-12-03', weight_kg: 72.5 },
+      { date: '2026-12-12', weight_kg: 71.8 },
+    ],
+    water: [{ day: '2026-12-07', ml: 2100 }, { day: '2026-12-08', ml: 1500 }],
+    calorieTarget: 2000,
+    waterTarget: 2000,
+  });
+  expect(r.loggedDays).toBe(2);
+  expect(r.avgKcal).toBe(1350);
+  expect(r.goalDays).toBe(1);
+  expect(r.sessions).toBe(3);
+  expect(r.minutes).toBe(60);
+  expect(r.km).toBe(4.2);
+  expect(r.activeDays).toBe(2);
+  expect(r.weightNow).toBe(71.8);
+  expect(r.weightDelta).toBe(-0.7);
+  expect(r.waterDays).toBe(1);
+  expect(r.headline).toBe('Rajin bergerak minggu ini!');
+  expect(weeklyReport({ week, food: [], workouts: [], weights: [], water: [], calorieTarget: 2000, waterTarget: 2000 }).headline).toContain('kosong');
+});
+
+test('hitung naik hadiah berakhir tepat di total dan tidak turun', () => {
+  const v = Array.from({ length: 25 }, (_, i) => countStep(30, i, 24));
+  expect(v[0]).toBe(0);
+  expect(v[24]).toBe(30);
+  expect(v.every((x, i) => i === 0 || x >= v[i - 1])).toBe(true);
+});
+
+test('ringkasan antrean foto makanan', () => {
+  const r = (calories: number, servings = 1) => ({ source: 'photo' as const, name: 'x', calories, protein: 0, carbs: 0, fat: 0, servings });
+  const s = batchSummary([
+    { status: 'done', results: [r(400)] },
+    { status: 'done', results: [r(250, 2), r(100)] }, // satu foto, dua item
+    { status: 'error' },
+    { status: 'busy' },
+    { status: 'wait' },
+  ]);
+  expect(s).toEqual({ done: 2, count: 3, failed: 1, working: 2, kcal: 1000 });
+  expect(batchCost(3)).toBe(6);
+});
+
+test('kelompok per waktu makan menjaga urutan', () => {
+  const g = groupByMeal([{ meal: 'lunch', n: 1 }, { meal: 'snack', n: 2 }, { meal: 'lunch', n: 3 }]);
+  expect(g.map((x) => [x.meal, x.items.map((i) => i.n)])).toEqual([['lunch', [1, 3]], ['snack', [2]]]);
+});
+
+test('waktu makan menurut jam', () => {
+  expect([6, 9, 10, 14, 15, 20, 21, 23].map(mealFromHour)).toEqual(['breakfast', 'breakfast', 'lunch', 'lunch', 'dinner', 'dinner', 'snack', 'snack']);
+});
+
+test('langkah animasi simpan: makan lalu minum', () => {
+  const it = (category: 'food' | 'drink', name: string, kcal: number) => ({ category, name, kcal });
+  expect(celebrationSteps([it('drink', 'Es teh', 80), it('food', 'Nasi goreng', 500), it('food', 'Telur', 90)])).toEqual([
+    { category: 'food', name: '2 item', kcal: 590 },
+    { category: 'drink', name: 'Es teh', kcal: 80 },
+  ]);
+  expect(celebrationSteps([it('drink', 'Kopi', 30)])).toEqual([{ category: 'drink', name: 'Kopi', kcal: 30 }]);
+  expect(celebrationSteps([])).toEqual([]);
+});
+
+test('makanan terakhir tanpa duplikat, terbaru dulu', () => {
+  const e = (date: string, name: string, category: 'food' | 'drink' = 'food') => ({ date, name, category, calories: 100, protein_g: 1, carbs_g: 2, fat_g: 3 });
+  const r = recentFoods([e('2026-12-10T08:00:00', 'Nasi goreng'), e('2026-12-12T12:00:00', 'nasi goreng '), e('2026-12-11T09:00:00', 'Es teh', 'drink'), e('2026-12-09T09:00:00', 'Es teh')]);
+  expect(r.map((x) => `${x.category}:${x.name}`)).toEqual(['food:nasi goreng ', 'drink:Es teh', 'food:Es teh']);
+  expect(recentFoods([e('2026-12-10T08:00:00', 'A'), e('2026-12-11T08:00:00', 'B')], 1)).toHaveLength(1);
+});
+
+test('validasi pustaka makanan', () => {
+  expect(validateLibraryFood({ name: '', calories: '', protein: '', carbs: '', fat: '' }).values).toBeUndefined();
+  expect(validateLibraryFood({ name: 'Bubur', calories: '250,5', protein: '', carbs: '40', fat: '' }).values).toEqual({ name: 'Bubur', calories: 250.5, protein: 0, carbs: 40, fat: 0 });
+  expect(validateLibraryFood({ name: 'X', calories: '6000', protein: '', carbs: '', fat: '' }).errors.calories).toBeTruthy();
+});
+
+test('jadwal pengingat', () => {
+  expect(buildSchedule(DEFAULT_PREFS)).toEqual([]);
+  const on = (id: keyof typeof DEFAULT_PREFS, over = {}) => ({ ...DEFAULT_PREFS, [id]: { ...DEFAULT_PREFS[id], enabled: true, ...over } });
+  expect(buildSchedule(on('lunch')).map((s) => [s.key, s.hour, s.minute])).toEqual([['lunch', 12, 30]]);
+  // air: tiap 2 jam dari 09.00 sampai 21.00
+  expect(buildSchedule(on('water')).map((s) => s.hour)).toEqual([9, 11, 13, 15, 17, 19, 21]);
+  expect(buildSchedule(on('water', { hour: 20 })).map((s) => s.hour)).toEqual([20]);
+  expect(new Set(buildSchedule({ ...on('water'), lunch: { ...DEFAULT_PREFS.lunch, enabled: true } }).map((s) => s.key)).size).toBe(8);
+});
+
+test('csv: kutip, escape, anti rumus', () => {
+  expect(csvCell('a,b')).toBe('"a,b"');
+  expect(csvCell('say "hi"')).toBe('"say ""hi"""');
+  expect(csvCell('=SUM(A1)')).toBe("'=SUM(A1)");
+  expect(csvCell(-5)).toBe('-5');
+  expect(csvCell(null)).toBe('');
+  expect(toCsv(['a', 'b'], [[1, 'x,y']])).toBe('a,b\r\n1,"x,y"\r\n');
+});
+
+test('operator matematik di input angka', () => {
+  expect(evalMath('250+100*2')).toBe(450);
+  expect(evalMath('(1,5+0,5)×3')).toBe(6);
+  expect(evalMath('10÷4')).toBe(2.5);
+  expect(evalMath('2+')).toBeNull();
+  expect(evalMath('1/0')).toBeNull();
+  expect(evalMath('abc')).toBeNull();
+  expect(parseDecimal('72,5')).toBe(72.5);
+  expect(parseDecimal('-5')).toBe(-5);
+  expect(parseDecimal('100+50')).toBe(150);
+  expect(parseDecimal('1+')).toBeNaN();
+  expect(resolveMath('100/3')).toBe('33,33');
+});
+
+test('kalori terbakar (MET)', () => {
+  // jalan santai 1 jam, 70 kg, MET 3,5 → 245
+  expect(caloriesBurned({ exercise_type: 'Jalan kaki', duration_seconds: 3600 }, 70)).toBe(245);
+  // lari 30 menit 5 km (10 km/jam) → MET 10 × 70 × 0,5 = 350
+  expect(caloriesBurned({ exercise_type: 'Lari', duration_seconds: 1800, distance_m: 5000 }, 70)).toBe(350);
+  expect(metFor('Latihan aneh')).toBe(5);
+  expect(totalBurned([{ exercise_type: 'Yoga', duration_seconds: 3600 }, { exercise_type: 'Yoga', duration_seconds: 3600 }], 60)).toBe(336);
+});
+
+test('replay rute: jarak kumulatif, posisi, penanda km', () => {
+  const r: [number, number][] = [[0, 0], [0, 0.0085], [0, 0.017]]; // ~0,95 km per segmen di ekuator
+  const c = cumulative(r);
+  expect(c[0]).toBe(0);
+  expect(c[2]).toBeGreaterThan(1800);
+  expect(pointAt(c, 0)).toMatchObject({ i: 0, t: 0 });
+  const mid = pointAt(c, 0.75);
+  expect(mid.i).toBe(1);
+  expect(mid.t).toBeCloseTo(0.5, 1);
+  expect(kmMarks(c).map((m) => m.km)).toEqual([1]);
+  expect(pointAt([0], 0.5).dist).toBe(0);
+});
+
+test('filter bulan', () => {
+  expect(monthKey('2026-12-14')).toBe('2026-12');
+  expect(addMonths('2026-12', 1)).toBe('2027-01');
+  expect(addMonths('2026-01', -1)).toBe('2025-12');
+  expect(formatMonth('2026-03')).toBe('Maret 2026');
+  expect(monthsOf(['2026-10-05', '2026-10-20', '2026-08-01'], '2026-12')).toEqual(['2026-12', '2026-10', '2026-08']);
+});
+
+test('induk dan anak hidangan', () => {
+  const c = (name: string, calories: number, protein = 0) => ({ name, calories, protein, carbs: 0, fat: 0 });
+  const cs = [c('Sate ayam', 300, 25), c('Lontong', 150, 3), c('Bumbu kacang', 120, 5)];
+  expect(sumComponents(cs)).toEqual({ calories: 570, protein: 33, carbs: 0, fat: 0 });
+  const parent = { source: 'photo' as const, name: 'Sate ayam', servings: 1, ...sumComponents(cs), components: cs };
+  const d1 = dropComponent(parent, 1)!;
+  expect(d1.calories).toBe(420);
+  expect(d1.components).toHaveLength(2);
+  const d2 = dropComponent(d1, 0)!;
+  expect(d2).toMatchObject({ name: 'Bumbu kacang', calories: 120, components: undefined }); // tersisa satu → hidangan biasa
+  expect(dropComponent(d2, 0)).toBeNull();
+});
+
+test('i18n: kamus, pola dinamis, angka, tanggal', () => {
+  const { tr, setLang } = require('../i18n');
+  expect(tr('Simpan')).toBe('Simpan'); // id = apa adanya
+  setLang('en');
+  expect(tr('Simpan')).toBe('Save');
+  expect(tr('Sisa 1.250 kkal')).toBe('1,250 kcal left');
+  expect(tr('72,5 kg')).toBe('72,5 kg'); // tanpa entri = tetap
+  expect(tr('Selasa, 24 November')).toBe('Tuesday, 24 November');
+  expect(tr('Hai {x}')).toBe('Hai {x}');
+  expect(tr('Mulai')).toBe('Start');
+  setLang('id');
 });

@@ -1,19 +1,22 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import type { ReactNode } from 'react';
 
+import { PressableScale } from '@/components/motion';
 import { ThemedText } from '@/components/themed-text';
 import { Font, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-type Props = { title: string; subtitle?: string; trailing?: ReactNode; onPress?: () => void; testID?: string };
+type Props = { title: string; subtitle?: string; trailing?: ReactNode; onPress?: () => void; onLongPress?: () => void; testID?: string };
 
-export function ListRow({ title, subtitle, trailing, onPress, testID }: Props) {
+export function ListRow({ title, subtitle, trailing, onPress, onLongPress, testID }: Props) {
   const theme = useTheme();
   return (
-    <Pressable
+    <PressableScale
       testID={testID}
       accessibilityRole={onPress ? 'button' : undefined}
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={350}
       style={({ pressed }) => ({
         minHeight: 64,
         flexDirection: 'row',
@@ -37,6 +40,6 @@ export function ListRow({ title, subtitle, trailing, onPress, testID }: Props) {
         ) : null}
       </View>
       {trailing}
-    </Pressable>
+    </PressableScale>
   );
 }
