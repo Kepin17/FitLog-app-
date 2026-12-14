@@ -231,107 +231,91 @@ Mulai (/welcome)                 Onboarding (/onboarding)
 - Kartu Latihan/Berat dan aksi cepat membuka tab terkait (aksi cepat akan membuka form saat route form ada). ⚙ membuka `/settings`.
 - testID: `dashboard-calorie-summary`, `dashboard-calorie-left`, `dashboard-quick-food|workout|weight`, `dashboard-settings`.
 
-### 5.3 Daftar Makanan — `(tabs)/food.tsx` (Anggota 2)
+### 5.3 Catatan Makanan — `(tabs)/food.tsx` (Anggota 2)
+
+Sumber: Figma "Makanan · Catatan harian".
 
 ```
 ┌────────────────────────────────┐
-│ Makanan                     +  │
-│ ‹  Senin, 24 Nov 2026  ›       │
-│ Total 1.250 kkal               │
-│                                │
-│ Sarapan                 350    │
+│ Catatan makanan            [+] │
+│ Selasa, 24 November            │
 │ ┌────────────────────────────┐ │
-│ │ Roti gandum telur      ›   │ │
-│ │ 1 porsi · P 18 K 30 L 12   │ │
-│ │                  350 kkal  │ │
+│ │ ASUPAN HARI INI            │ │
+│ │ 1.480  / 2.100 kkal        │ │
+│ │ Protein 82 g · Karbo 176 g │ │
+│ │ · Lemak 46 g               │ │
 │ └────────────────────────────┘ │
-│                                │
-│ Makan Siang             900    │
+│ Sarapan                        │
 │ ┌────────────────────────────┐ │
-│ │ Nasi goreng telur      ›   │ │
-│ │ 2 porsi · P 24 K 110 L 30  │ │
-│ │                  900 kkal  │ │
+│ │ Oat pisang      380 kkal › │ │
+│ │ 07.30 · 1 porsi            │ │
 │ └────────────────────────────┘ │
-│                                │
-│ Makan Malam               0    │
-│   Belum ada catatan  [+ Tambah]│
-│                                │
-│ Camilan                   0    │
-│   Belum ada catatan  [+ Tambah]│
+│ Makan siang                    │
+│ ┆ Belum ada catatan  + Tambah┆ │
+│ ...                            │
 ├────────────────────────────────┤
-│ Hari ini Makanan Latihan Berat│
+│ Hari ini Makanan Latihan Berat │
 └────────────────────────────────┘
 ```
 
-- Panah `‹ ›` mengganti tanggal; tidak bisa maju melewati hari ini.
-- "+ Tambah" per grup membuka form dengan `meal_type` terisi.
-- Nilai yang tampil adalah total (per porsi × porsi).
+- Menampilkan hari ini saja (sesuai Figma); belum ada navigasi antar tanggal.
+- Grup kosong menampilkan baris putus-putus "Belum ada catatan · + Tambah" yang membuka form dengan `meal_type` terisi.
+- Tidak ada entri sama sekali → empty state (§6).
+- Kalori di baris = total (per porsi × porsi). Ketuk baris → detail.
+- testID: `food-add`, `food-summary`, `food-add-<meal>`, `food-row-<id>`.
 
 ### 5.4 Form Makanan — `food/form.tsx` (Anggota 2)
 
+Sumber: Figma "Makanan · Tambah" dan "Makanan · Edit". Dibuka dengan animasi dari bawah.
+
 ```
 ┌────────────────────────────────┐
-│ Batal    Tambah Makanan        │
+│ Tambah makanan                 │
+│ Isi detail makanan dan jumlah  │
+│ porsi.                         │
+│ [Nama makanan • wajib        ] │
+│ [Waktu makan ▾][Jam makan    ] │
+│ [Kalori (kkal)][Jumlah porsi ] │
+│ [Protein (g)  ][Karbohidrat  ] │
+│ [Lemak (g)                   ] │
 │                                │
-│ [▣ Scan Barcode]   (bonus)     │
-│                                │
-│ Waktu Makan                    │
-│ (Sarapan|●Siang|Malam|Camilan) │
-│                                │
-│ Nama makanan *                 │
-│ ┌──────────────────────────┐   │
-│ │ Nasi goreng telur        │   │
-│ └──────────────────────────┘   │
-│ Kalori per porsi *             │
-│ ┌──────────────────────────┐   │
-│ │ 450                 kkal │   │
-│ └──────────────────────────┘   │
-│ ┌────────┐┌────────┐┌───────┐  │
-│ │Protein ││Karbo   ││Lemak  │  │
-│ │ 12   g ││ 55   g ││ 15  g │  │
-│ └────────┘└────────┘└───────┘  │
-│ Jumlah porsi *                 │
-│ ┌──────────────────────────┐   │
-│ │  [−]       2       [+]   │   │
-│ └──────────────────────────┘   │
-│ Tanggal & jam   24 Nov, 12:30 ▾│
-│                                │
-│ Total: 900 kkal · P 24 K 110   │
-│        L 30                    │
-│                                │
-│ [       Simpan Makanan       ] │
+│ [      Simpan makanan      ]   │
+│ [         Kembali          ]   │
 └────────────────────────────────┘
 ```
 
-- Mode edit: judul "Edit Makanan", tombol "Simpan Perubahan".
-- Stepper porsi ±0,25; tetap bisa diketik.
-- Ringkasan total diperbarui langsung saat mengetik.
-- testID: `food-form-name`, `food-form-calories`, `food-form-servings`, `food-form-save`.
+- Mode edit (`?id=`): judul "Edit makanan", subjudul "Ubah detail entri makanan.", tombol "Simpan perubahan".
+- Waktu makan = `SelectField` (bottom sheet 4 opsi); default menurut jam sekarang atau `?meal=`.
+- Jam makan diketik `JJ.MM` (titik atau titik dua); tanggal entri = hari ini (tambah) atau tanggal asli (edit).
+- Kalori & makro yang diisi adalah **per porsi**.
+- testID: `food-form-name`, `food-form-meal`, `food-form-time`, `food-form-calories`, `food-form-servings`, `food-form-protein`, `food-form-carbs`, `food-form-fat`, `food-form-save`, `food-form-back`.
 
 ### 5.5 Detail Makanan — `food/[id].tsx` (Anggota 2)
 
+Sumber: Figma "Makanan · Detail sarapan".
+
 ```
 ┌────────────────────────────────┐
-│ ‹ Makanan                 Edit │
-│                                │
-│ Nasi goreng telur              │
-│ Makan Siang · 24 Nov, 12:30    │
-│                                │
+│ Detail makanan                 │
+│ Selasa, 24 November · 07.30    │
 │ ┌────────────────────────────┐ │
-│ │        900 kkal            │ │
-│ │   2 porsi × 450 kkal       │ │
+│ │ OAT PISANG                 │ │
+│ │ 380 kkal                   │ │
+│ │ ────────────────────────── │ │
+│ │ Waktu makan       Sarapan  │ │
+│ │ Porsi        1 × 380 kkal  │ │
+│ │ Protein              18 g  │ │
+│ │ Karbohidrat          52 g  │ │
+│ │ Lemak                11 g  │ │
 │ └────────────────────────────┘ │
-│ ┌────────┐┌────────┐┌────────┐ │
-│ │Protein ││Karbo   ││Lemak   │ │
-│ │  24 g  ││ 110 g  ││  30 g  │ │
-│ └────────┘└────────┘└────────┘ │
-│                                │
-│ Dibuat   24 Nov 2026, 12:31    │
-│ Diubah   24 Nov 2026, 12:45    │
-│                                │
-│ [        Hapus Makanan       ] │  ← variant danger
+│ [      Kelola catatan      ]   │
+│ [         Kembali          ]   │
 └────────────────────────────────┘
 ```
+
+- Nilai yang tampil adalah total (× porsi).
+- "Kelola catatan" membuka `ManageSheet`: Edit makanan / Hapus makanan / Tutup. Hapus → dialog §5.6 → kembali ke daftar.
+- testID: `food-detail-card`, `food-detail-manage`, `food-detail-back`, `manage-edit`, `manage-delete`.
 
 ### 5.6 Dialog Konfirmasi Hapus (semua entitas)
 
@@ -552,13 +536,13 @@ Label ini dipakai juga oleh flow Maestro, jadi jangan diubah tanpa memperbarui t
 | Kunci | Teks |
 |---|---|
 | Tab | Hari ini · Makanan · Latihan · Berat |
-| Waktu makan | Sarapan · Makan Siang · Makan Malam · Camilan |
+| Waktu makan | Sarapan · Makan siang · Makan malam · Camilan |
 | Tombol onboarding | Mulai atur target · Simpan dan lanjut · Kembali |
-| Simpan makanan | Simpan Makanan |
+| Simpan makanan | Simpan makanan |
 | Simpan latihan | Simpan Latihan |
 | Simpan berat | Simpan |
-| Simpan edit | Simpan Perubahan |
-| Hapus | Hapus Makanan · Hapus Latihan · Hapus Berat |
+| Simpan edit | Simpan perubahan (makanan) · Simpan Perubahan (pengaturan) |
+| Hapus | Hapus makanan · Hapus Latihan · Hapus Berat (dialog: tombol "Hapus") |
 | Stopwatch | Mulai · Jeda · Lanjut · Selesai |
 | Rentang | 7 Hari · 30 Hari |
 | Format kalori dashboard | `1.250 / 2.000 kkal` |

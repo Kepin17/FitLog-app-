@@ -2,7 +2,7 @@ import { expect, test } from '@jest/globals';
 import { foodTotals, percentOf, remainingCalories, sumSeconds } from '../calc';
 import { dateKey, startOfWeek, weekRange } from '../date';
 import { formatDuration, formatFixed, formatNumber } from '../format';
-import { parseDecimal, validateTarget } from '../validate';
+import { parseDecimal, parseTime, validateFood, validateTarget } from '../validate';
 
 test('foodTotals mengalikan per-porsi dengan servings', () => {
   const t = foodTotals([
@@ -52,4 +52,25 @@ test('validateTarget', () => {
   expect(bad.errors.protein).toBe('Protein tidak boleh negatif');
   expect(bad.errors.carbs).toBe('Karbohidrat harus berupa angka');
   expect(bad.errors.fat).toBeUndefined();
+});
+
+test('validateFood', () => {
+  const base = { name: ' Oat pisang ', meal: 'breakfast', time: '7.30', calories: '380', servings: '1,5', protein: '18', carbs: '', fat: '11' };
+  expect(validateFood(base).values).toEqual({ name: 'Oat pisang', time: '07:30', calories: 380, servings: 1.5, protein: 18, carbs: 0, fat: 11 });
+
+  const e = validateFood({ ...base, name: '  ', time: '25.00', calories: '', servings: '0', protein: '600' }).errors;
+  expect(e.name).toBe('Nama makanan wajib diisi');
+  expect(e.time).toBeDefined();
+  expect(e.calories).toBe('Kalori wajib diisi');
+  expect(e.servings).toBe('Jumlah porsi harus lebih dari 0');
+  expect(e.protein).toBe('Protein harus antara 0 dan 500 g');
+  expect(validateFood({ ...base, servings: '1,3' }).errors.servings).toBe('Jumlah porsi harus kelipatan 0,25');
+  expect(validateFood({ ...base, name: 'x'.repeat(61) }).errors.name).toBeDefined();
+});
+
+test('parseTime', () => {
+  expect(parseTime('07.30')).toBe('07:30');
+  expect(parseTime('23:59')).toBe('23:59');
+  expect(parseTime('24.00')).toBeNull();
+  expect(parseTime('7')).toBeNull();
 });

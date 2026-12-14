@@ -48,3 +48,50 @@ export function validateTarget(input: TargetInput): { errors: TargetErrors; valu
     },
   };
 }
+
+export type FoodInput = { name: string; meal: string; time: string; calories: string; servings: string; protein: string; carbs: string; fat: string };
+export type FoodErrors = Partial<Record<keyof FoodInput, string>>;
+export type FoodValues = { name: string; time: string; calories: number; servings: number; protein: number; carbs: number; fat: number };
+
+const FOOD_RULES = {
+  calories: { label: 'Kalori', unit: 'kkal', min: 0, max: 5000, required: true },
+  protein: { label: 'Protein', unit: 'g', min: 0, max: 500, required: false },
+  carbs: { label: 'Karbohidrat', unit: 'g', min: 0, max: 500, required: false },
+  fat: { label: 'Lemak', unit: 'g', min: 0, max: 500, required: false },
+} satisfies Record<string, Rule>;
+
+/** "7.30", "07:30" → "07:30"; tidak valid → null. */
+export function parseTime(s: string): string | null {
+  const m = /^(\d{1,2})[.:](\d{2})$/.exec(s.trim());
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  return `${m[1].padStart(2, '0')}:${m[2]}`;
+}
+
+export function validateFood(input: FoodInput): { errors: FoodErrors; values?: FoodValues } {
+  const errors: FoodErrors = {};
+  const name = input.name.trim();
+  if (!name) errors.name = 'Nama makanan wajib diisi';
+  else if (name.length > 60) errors.name = 'Nama makanan maksimal 60 karakter';
+
+  const time = parseTime(input.time);
+  if (!time) errors.time = 'Jam makan harus berformat JJ.MM, mis. 07.30';
+
+  for (const k of Object.keys(FOOD_RULES) as (keyof typeof FOOD_RULES)[]) {
+    const e = checkNumber(input[k], FOOD_RULES[k]);
+    if (e) errors[k] = e;
+  }
+
+  const s = parseDecimal(input.servings);
+  if (s === null) errors.servings = 'Jumlah porsi wajib diisi';
+  else if (Number.isNaN(s)) errors.servings = 'Jumlah porsi harus berupa angka';
+  else if (s <= 0) errors.servings = 'Jumlah porsi harus lebih dari 0';
+  else if (s > 20) errors.servings = 'Jumlah porsi maksimal 20';
+  else if (Math.round(s * 4) !== s * 4) errors.servings = 'Jumlah porsi harus kelipatan 0,25';
+
+  if (Object.keys(errors).length) return { errors };
+  const num = (k: keyof typeof FOOD_RULES) => parseDecimal(input[k]) ?? 0;
+  return {
+    errors,
+    values: { name, time: time!, calories: num('calories'), servings: s!, protein: num('protein'), carbs: num('carbs'), fat: num('fat') },
+  };
+}

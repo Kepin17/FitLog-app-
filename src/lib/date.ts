@@ -32,3 +32,12 @@ export function formatShortDate(key: string): string {
   const [, m, day] = key.split('-').map(Number);
   return `${day} ${MONTHS[m - 1].slice(0, 3)}`;
 }
+
+/** "07.30" dari ISO lokal YYYY-MM-DDTHH:mm:ss */
+export const formatTime = (iso: string) => iso.slice(11, 16).replace(':', '.');
+
+/** Date lokal dari kunci YYYY-MM-DD (atau ISO lokal). */
+export function parseDateKey(key: string): Date {
+  const [y, m, d] = key.slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, d);
+}

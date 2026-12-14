@@ -3,7 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { Icon } from '@/components/icon';
+import { IconButton } from '@/components/icon-button';
 import { BrandMark } from '@/components/brand-mark';
 import { Card } from '@/components/card';
 import { ProgressBar } from '@/components/progress-bar';
@@ -45,9 +45,9 @@ const MACROS: { key: 'protein' | 'carbs' | 'fat'; label: string; target: keyof D
   { key: 'fat', label: 'Lemak', target: 'fat_target_g', color: 'food' },
 ];
 
-// ponytail: aksi cepat membuka tab; ganti ke /food/form, /workout/form, /weight/form saat route formnya ada.
+// ponytail: latihan/berat masih membuka tab; ganti ke /workout/form, /weight/form saat route formnya ada.
 const QUICK: { id: string; label: string; href: Href }[] = [
-  { id: 'food', label: 'Makanan', href: '/food' },
+  { id: 'food', label: 'Makanan', href: '/food/form' },
   { id: 'workout', label: 'Latihan', href: '/workout' },
   { id: 'weight', label: 'Berat badan', href: '/weight' },
 ];
@@ -73,14 +73,7 @@ export default function Dashboard() {
     <Screen scroll tabbed>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <BrandMark />
-        <Pressable
-          testID="dashboard-settings"
-          accessibilityRole="button"
-          accessibilityLabel="Pengaturan"
-          onPress={() => router.push('/settings')}
-          style={{ width: 44, height: 44, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="tune-variant" color={theme.primary} />
-        </Pressable>
+        <IconButton testID="dashboard-settings" icon="tune-variant" label="Pengaturan" onPress={() => router.push('/settings')} />
       </View>
 
       <View style={{ gap: Spacing.one }}>
