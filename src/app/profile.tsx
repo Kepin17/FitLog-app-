@@ -28,6 +28,8 @@ import { useAuth } from '@/lib/auth';
 import { formatReset, getCredits } from '@/lib/credits';
 import { supabase } from '@/lib/supabase';
 import { appAlert } from '@/lib/dialog';
+import { linkGoogle } from '@/lib/google-auth';
+import { showToast } from '@/lib/toast';
 
 const COSTS = [
   ['Analisis mingguan', 2],
@@ -46,6 +48,17 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'primary' | 'danger'; text: string }>();
   const { data, error, reload } = useLoad(async () => ({ credits: await getCredits(), target: await getTarget(), st: await getStats() }));
+
+  const providers = (user?.identities ?? []).map((i) => i.provider);
+  const hasGoogle = providers.includes('google');
+  const hasEmail = providers.includes('email') || providers.length === 0; // tanpa data identitas: anggap akun email
+  async function link() {
+    try {
+      if (await linkGoogle()) showToast('check-circle-outline', 'Google tertaut');
+    } catch {
+      appAlert('Gagal menautkan Google', 'Coba lagi. Pastikan "Manual linking" aktif di Supabase.');
+    }
+  }
 
   const shown = name.trim() || email.split('@')[0] || 'Pengguna';
 
@@ -207,20 +220,52 @@ export default function Profile() {
         </Section>
       ) : null}
 
-      {/* akun */}
-      <Section title="AKUN">
+      {/* profil */}
+      <Section title="PROFIL">
         <Card style={{ gap: Spacing.three }}>
           <TextField testID="profile-name-input" label="Nama tampilan" maxLength={40} value={name} onChangeText={setName} />
           {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
           {dirty ? <Button testID="profile-save" label="Simpan nama" onPress={saveName} loading={busy} /> : null}
         </Card>
         <SettingsGroup>
-          <SettingsRow testID="profile-change-email" icon="email-edit-outline" title="Ubah email" value={email} onPress={() => pushOnce('/change-email')} />
-          <SettingsRow testID="profile-export" icon="download-outline" title="Ekspor data" value="CSV" onPress={() => pushOnce('/export')} />
-          <SettingsRow testID="profile-reminders" icon="bell-outline" title="Pengingat" value="Makan, minum, timbang" onPress={() => pushOnce('/reminders')} />
-          <SettingsRow testID="profile-change-password" icon="lock-reset" title="Ubah kata sandi" value="Dengan verifikasi OTP" onPress={() => pushOnce('/change-password')} />
-          <SettingsRow testID="profile-devices" icon="cellphone-link" title="Perangkat terhubung" value="Pantau dan keluarkan perangkat lain" onPress={() => pushOnce('/devices')} />
           <SettingsRow testID="profile-settings" icon="target" title="Target harian" value={t ? `${t.calorie_target.toLocaleString('id-ID')} kkal · berat awal ${String(t.start_weight_kg).replace('.', ',')} kg` : 'Atur target kalori dan berat'} onPress={() => pushOnce('/settings')} />
+          <SettingsRow testID="profile-reminders" icon="bell-outline" title="Pengingat" value="Makan, minum, timbang" onPress={() => pushOnce('/reminders')} />
+        </SettingsGroup>
+      </Section>
+
+      {/* keamanan & masuk */}
+      <Section title="KEAMANAN & MASUK">
+        <SettingsGroup>
+          {hasEmail ? <SettingsRow testID="profile-change-email" icon="email-edit-outline" title="Ubah email" value={email} onPress={() => pushOnce('/change-email')} /> : null}
+          {hasEmail ? <SettingsRow testID="profile-change-password" icon="lock-reset" title="Ubah kata sandi" value="Dengan verifikasi OTP" onPress={() => pushOnce('/change-password')} /> : null}
+          <SettingsRow
+            testID="profile-google"
+            icon="google"
+            title="Masuk dengan Google"
+            value={hasGoogle ? (hasEmail ? 'Tertaut. Bisa masuk dengan Google atau kata sandi.' : 'Tertaut. Kamu masuk dengan akun Google.') : 'Tautkan agar bisa masuk dengan satu ketukan'}
+            onPress={hasGoogle ? () => appAlert('Google sudah tertaut', 'Di layar masuk, ketuk "Lanjutkan dengan Google" memakai akun Google yang sama.') : link}
+          />
+          <SettingsRow testID="profile-two-factor" icon="shield-key-outline" title="Verifikasi 2 langkah" value="Kode dari aplikasi authenticator" onPress={() => pushOnce('/two-factor')} />
+          <SettingsRow testID="profile-devices" icon="cellphone-link" title="Perangkat terhubung" value="Pantau dan keluarkan perangkat lain" onPress={() => pushOnce('/devices')} />
+        </SettingsGroup>
+      </Section>
+
+      {/* data */}
+      <Section title="DATA">
+        <SettingsGroup>
+          <SettingsRow testID="profile-report" icon="share-variant-outline" title="Laporan mingguan" value="Ringkasan untuk dibagikan" onPress={() => pushOnce('/report')} />
+          <SettingsRow testID="profile-export" icon="download-outline" title="Ekspor data" value="CSV" onPress={() => pushOnce('/export')} />
+        </SettingsGroup>
+      </Section>
+
+      {/* tampilan: tiap pemilih membawa judulnya sendiri */}
+      <LanguagePicker />
+      <ThemePicker />
+
+      <Section title="TENTANG">
+        <SettingsGroup>
+          <SettingsRow testID="profile-privacy" icon="shield-lock-outline" title="Kebijakan privasi" onPress={() => pushOnce('/privacy')} />
+          <SettingsRow testID="profile-terms" icon="file-document-outline" title="Syarat & ketentuan" onPress={() => pushOnce('/terms')} />
         </SettingsGroup>
       </Section>
 
@@ -241,18 +286,6 @@ export default function Profile() {
           <SettingsRow testID="profile-delete" icon="trash-can-outline" title="Hapus akun" value="Hapus permanen akun dan seluruh datamu" danger onPress={() => pushOnce('/delete-account')} />
         </SettingsGroup>
       </Section>
-
-      <Section title="TENTANG">
-        <SettingsGroup>
-          <SettingsRow testID="profile-report" icon="share-variant-outline" title="Laporan mingguan" onPress={() => pushOnce('/report')} />
-          <SettingsRow testID="profile-privacy" icon="shield-lock-outline" title="Kebijakan privasi" onPress={() => pushOnce('/privacy')} />
-          <SettingsRow testID="profile-terms" icon="file-document-outline" title="Syarat & ketentuan" onPress={() => pushOnce('/terms')} />
-        </SettingsGroup>
-      </Section>
-
-      <LanguagePicker />
-
-      <ThemePicker />
     </Screen>
   );
 }

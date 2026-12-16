@@ -27,7 +27,7 @@ type PhotoItem = { components?: Component[]; name: string; calories: number; pro
 /** Kenali semua makanan/minuman pada satu foto (JPEG base64 tanpa prefix). `reference` = benda ukuran di foto. 2 FL Credit per foto. */
 export async function analyzePhoto(base64: string, opts: { category?: 'food' | 'drink'; reference?: PhotoReference } = {}): Promise<ScanResult[]> {
   const r = await call<PhotoItem & { items?: PhotoItem[]; confidence: 'rendah' | 'sedang' | 'tinggi'; comment: string }>({ kind: 'photo', image: base64, hour: new Date().getHours(), ...(opts.category ? { category: opts.category } : {}), ...(opts.reference ? { reference: opts.reference } : {}) });
-  return (r.items?.length ? r.items : [r]).map((x) => ({ source: 'photo' as const, name: x.name, calories: x.calories, protein: x.protein, carbs: x.carbs, fat: x.fat, servings: 1, comment: r.comment, confidence: r.confidence, basis: 'Perkiraan AI dari foto', assumed: x.assumed || undefined, category: x.category, meal: x.meal, mealWhy: x.meal_why || undefined, components: x.components && x.components.length > 1 ? x.components : undefined }));
+  return (r.items?.length ? r.items : [r]).map((x) => ({ source: 'photo' as const, name: x.name, calories: x.calories, protein: x.protein, carbs: x.carbs, fat: x.fat, servings: 1, comment: r.comment, confidence: r.confidence, basis: 'Perkiraan AI dari foto', assumed: x.assumed || undefined, category: x.category, components: x.components && x.components.length > 1 ? x.components : undefined }));
 }
 
 /** Komentar AI untuk produk hasil barcode. Gagal → undefined (tidak menghalangi alur). */

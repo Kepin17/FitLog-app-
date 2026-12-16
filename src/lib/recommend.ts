@@ -27,7 +27,7 @@ const norm = (s: string) => s.toLowerCase();
  * - Belum ada latihan minggu ini: utamakan pemula; sudah rutin (≥3 sesi): boleh menengah.
  * - Latihan yang sudah dilakukan minggu ini turun peringkat (variasi); belum ada fleksibilitas → naik.
  */
-export function recommend(ctx: RecoCtx, count = 4, list: Article[] = ARTICLES): Article[] {
+export function recommend(ctx: RecoCtx, count = 4, list: Article[] = ARTICLES.filter((a) => a.kind !== 'kesehatan')): Article[] {
   const doneRecently = ctx.recent.map(norm);
   const hasFlex = ctx.recent.some((r) => /yoga|peregang|pilates/.test(norm(r)));
   const scored = list

@@ -16,6 +16,7 @@ const TABS: { name: string; href: Href; label: string; icon: React.ComponentProp
   { name: 'food', href: '/food', label: 'Makanan', icon: 'silverware-fork-knife' },
   { name: 'workout', href: '/workout', label: 'Latihan', icon: 'dumbbell' },
   { name: 'weight', href: '/weight', label: 'Berat', icon: 'scale-bathroom' },
+  { name: 'chat', href: '/chat', label: 'Asisten', icon: 'chat-processing-outline' },
 ];
 
 /** Tab bar melayang bergaya Figma: pil kaca di bawah layar, tab aktif berlatar mint transparan. */

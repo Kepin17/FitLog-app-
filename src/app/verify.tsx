@@ -10,6 +10,7 @@ import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Font, Spacing } from '@/constants/theme';
 import { authMessage } from '@/lib/auth';
+import { celebrate, setAuthState } from '@/lib/auth-mood';
 import { setRecovering } from '@/lib/recovery';
 import { supabase } from '@/lib/supabase';
 import { isValidOtp, maskEmail, OTP_LENGTH } from '@/lib/validate';
@@ -50,6 +51,8 @@ export default function Verify() {
     [login],
   );
 
+  useEffect(() => setAuthState({ busy, error: !!error && !busy, otpLen: OTP_LENGTH }), [busy, error]);
+
   const left = Math.max(0, Math.ceil((until - now) / 1000));
 
   async function verify(token: string) {
@@ -58,7 +61,10 @@ export default function Verify() {
     setError(undefined);
     const { error: e } = await supabase.auth.verifyOtp({ email, token, type: login ? 'email' : 'signup' });
     setBusy(false);
-    if (!e) setRecovering(false); // sesi terbentuk → layout masuk ke aplikasi
+    if (!e) {
+      celebrate();
+      setRecovering(false); // sesi terbentuk → layout masuk ke aplikasi
+    }
     if (e) {
       setError(authMessage(e));
       setShake((n) => n + 1);
@@ -79,19 +85,20 @@ export default function Verify() {
 
   return (
     <Screen scroll>
-      <AuthHeader title={login ? 'Verifikasi masuk' : 'Verifikasi email'} subtitle={`Masukkan kode ${OTP_LENGTH} digit yang kami kirim ke ${maskEmail(email)}.`} />
+      <AuthHeader mascot title={login ? 'Verifikasi masuk' : 'Verifikasi email'} subtitle={`Masukkan kode ${OTP_LENGTH} digit yang kami kirim ke ${maskEmail(email)}.`} />
       <View style={{ gap: Spacing.three }}>
         {error ? <Notice>{error}</Notice> : null}
         {info && !error ? <Notice tone="primary">{info}</Notice> : null}
         <OtpInput
           testID="verify-code"
-          autoFocus
+          focusDelay={450}
           value={code}
           error={!!error}
           shakeKey={shake}
           onChange={(v) => {
             setCode(v);
             setError(undefined);
+            setAuthState({ otpFilled: v.length });
             if (isValidOtp(v)) verify(v);
           }}
         />

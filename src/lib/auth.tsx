@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
 import { clearCache } from '@/lib/cache';
+import { setMfaOffer } from '@/lib/mfa-offer';
 import { registerDevice } from '@/lib/devices';
 import { cancelReminders, restoreReminders } from '@/lib/notify';
 import { flush } from '@/lib/outbox';
@@ -21,6 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = supabase.auth.onAuthStateChange((e, session) => {
       setState({ session, loading: false });
       if (e === 'SIGNED_OUT') {
+        setMfaOffer(false);
         clearCache().catch(() => {});
         cancelReminders().catch(() => {}); // pengingat milik akun yang keluar
       } // jangan tinggalkan salinan data di perangkat bersama
@@ -49,6 +51,8 @@ export function authMessage(e: { code?: string; message?: string; status?: numbe
     case 'user_already_exists':
     case 'email_exists':
       return 'Email ini sudah terdaftar. Silakan masuk.';
+    case 'mfa_verification_failed':
+    case 'mfa_challenge_expired':
     case 'otp_expired':
     case 'invalid_otp':
       return 'Kode salah atau sudah kedaluwarsa.';

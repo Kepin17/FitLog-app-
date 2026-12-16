@@ -2,12 +2,13 @@ declare const jest: { mock: (m: string, f: () => unknown) => void };
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: () => Promise.resolve(null), setItem: () => Promise.resolve() }));
 import { expect, test } from '@jest/globals';
 import { mascotState } from '../mascot';
+import { IDLE, poseFor } from '../auth-pose';
 import { weeklyReport } from '../report';
 import { isNetworkError } from '../net';
 import { buildBadges, calorieGoalDays, currentStreak, levelInfo, longestStreak, streakRun, xpOf } from '../achievements';
 import { dropComponent, sumComponents, applyPortion, batchCost, batchSummary, celebrationSteps, groupByMeal, mealFromHour, normalizeBarcode, parseOffProduct, PORTION_CHOICES } from '../food-scan';
 import { monthGrid, shiftMonth } from '../calendar';
-import { addPoint, EMPTY_TRACK, formatDistance, formatPace, haversine, projectRoute, simplifyRoute } from '../geo';
+import { addPoint, EMPTY_TRACK, formatDistance, formatPace, haversine, isStopped, projectRoute, simplifyRoute, stepMotion } from '../geo';
 import { ARTICLES } from '../articles';
 import { goalDirection, recommend } from '../recommend';
 import { exerciseIcon, searchExercises } from '../exercises';
@@ -328,7 +329,7 @@ test('artikel & rekomendasi', () => {
   expect(obese[0].kind).toBe('kardio');
   const thin = recommend({ bmi: 'under', goal: 'gain', recent: [], sessionsThisWeek: 1 });
   expect(thin[0].kind).toBe('kekuatan');
-  const varied = recommend({ bmi: 'normal', goal: 'maintain', recent: ['Jalan cepat'], sessionsThisWeek: 1 }, 20);
+  const varied = recommend({ bmi: 'normal', goal: 'maintain', recent: ['Jalan cepat'], sessionsThisWeek: 1 }, 100);
   expect(varied.findIndex((a) => a.exercise === 'Jalan cepat')).toBeGreaterThan(0);
   expect(recommend({ bmi: null, goal: null, recent: [], sessionsThisWeek: 0 })).toHaveLength(4);
 });
@@ -454,7 +455,7 @@ test('kelompok per waktu makan menjaga urutan', () => {
 });
 
 test('waktu makan menurut jam', () => {
-  expect([6, 9, 10, 14, 15, 20, 21, 23].map(mealFromHour)).toEqual(['breakfast', 'breakfast', 'lunch', 'lunch', 'dinner', 'dinner', 'snack', 'snack']);
+  expect([6, 9, 10, 14, 15, 17, 20, 21, 23, 2].map(mealFromHour)).toEqual(['breakfast', 'breakfast', 'lunch', 'lunch', 'snack', 'dinner', 'dinner', 'snack', 'snack', 'snack']);
 });
 
 test('langkah animasi simpan: makan lalu minum', () => {
@@ -567,4 +568,185 @@ test('i18n: kamus, pola dinamis, angka, tanggal', () => {
   expect(tr('Hai {x}')).toBe('Hai {x}');
   expect(tr('Mulai')).toBe('Start');
   setLang('id');
+});
+
+test('mfa: kode TOTP & QR', () => {
+  const { isTotpCode, qrToSvg } = require('../totp');
+  expect(isTotpCode('123456')).toBe(true);
+  expect(isTotpCode('12345')).toBe(false);
+  expect(isTotpCode('12a456')).toBe(false);
+  expect(qrToSvg('data:image/svg+xml;utf-8,%3Csvg%3E%3C/svg%3E')).toBe('<svg></svg>');
+  expect(qrToSvg('<svg/>')).toBe('<svg/>');
+});
+
+test('search: kata cari dibersihkan', () => {
+  const { searchTerm } = require('../search');
+  expect(searchTerm('  nasi   goreng ')).toBe('nasi goreng');
+  expect(searchTerm('a')).toBe('');
+  expect(searchTerm('50%_,(x)')).toBe('50 x');
+});
+
+test('foto progres: urutan sebelum–sesudah & pesan galat', () => {
+  const { orderPair, photoError } = require('../photo-util');
+  const a = { id: 2, date: '2026-12-10', url: 'u', note: null, created_at: '' };
+  const b = { id: 1, date: '2026-12-01', url: 'u', note: null, created_at: '' };
+  expect(orderPair(a, b)[0].id).toBe(1);
+  expect(orderPair(b, a)[1].id).toBe(2);
+  expect(photoError('limit')).toMatch(/200/);
+  expect(photoError('xyz')).toMatch(/koneksi/);
+});
+
+test('kode cadangan 2FA', () => {
+  const { isBackupCode, normalizeBackupCode } = require('../totp');
+  expect(normalizeBackupCode('abcde-fgh23')).toBe('ABCDEFGH23');
+  expect(isBackupCode('abcde-fgh23')).toBe(true);
+  expect(isBackupCode('abcde-fgh')).toBe(false);
+});
+
+test('foto progres: berat terdekat & perubahan', () => {
+  const { weightNear, photoProgress } = require('../photo-util');
+  const ws = [{ date: '2026-12-01', weight_kg: 80 }, { date: '2026-12-29', weight_kg: 77.6 }];
+  const p = (id: number, date: string) => ({ id, date, url: 'u', note: null, created_at: '' });
+  expect(weightNear(ws, '2026-12-01')).toEqual({ kg: 80, exact: true });
+  expect(weightNear(ws, '2026-12-03')).toEqual({ kg: 80, exact: false });
+  expect(weightNear(ws, '2026-12-15')).toBeNull();
+  const r = photoProgress(p(1, '2026-12-01'), p(2, '2026-12-29'), ws);
+  expect(r.delta).toBe(-2.4);
+  expect(r.days).toBe(28);
+  expect(r.perWeek).toBe(-0.6);
+  expect(photoProgress(p(1, '2026-12-01'), p(2, '2026-12-10'), ws).perWeek).toBeNull();
+});
+
+test('oauth: parse URL balasan & deteksi akun Google belum terdaftar', () => {
+  const { parseAuthUrl, needsRegistration } = require('../oauth-url');
+  expect(parseAuthUrl('fitlog://auth-callback?code=abc').code).toBe('abc');
+  const t = parseAuthUrl('exp://h/--/auth-callback#access_token=a&refresh_token=r');
+  expect([t.access_token, t.refresh_token]).toEqual(['a', 'r']);
+  expect(parseAuthUrl('x://y?error=access_denied&error_description=Ditolak').error).toBe('Ditolak');
+  const u = (provider: string, meta: object = {}) => ({ app_metadata: { provider }, user_metadata: meta });
+  expect(needsRegistration(u('google'))).toBe(true);
+  expect(needsRegistration(u('google', { terms_accepted_at: 'x' }))).toBe(false);
+  expect(needsRegistration(u('email'))).toBe(false);
+  expect(needsRegistration(null)).toBe(false);
+});
+
+test('set & repetisi: validasi, volume, 1RM', () => {
+  const { validateSetGroups, totalVolume, est1RM, groupSets, clock } = require('../sets');
+  const ok = validateSetGroups([{ name: ' Bench press ', sets: [{ kg: '60,5', reps: '8' }, { kg: '', reps: '12' }] }]);
+  expect(ok.values).toEqual([{ name: 'Bench press', kg: 60.5, reps: 8 }, { name: 'Bench press', kg: 0, reps: 12 }]);
+  expect(validateSetGroups([]).values).toEqual([]);
+  expect(validateSetGroups([{ name: '', sets: [{ kg: '10', reps: '5' }] }]).values).toBeUndefined();
+  expect(validateSetGroups([{ name: 'Squat', sets: [{ kg: '600', reps: '5' }] }]).values).toBeUndefined();
+  expect(validateSetGroups([{ name: 'Squat', sets: [{ kg: '50', reps: '2,5' }] }]).values).toBeUndefined();
+  expect(validateSetGroups([{ name: 'Squat', sets: [] }]).values).toBeUndefined();
+  expect(totalVolume(ok.values)).toBe(60.5 * 8);
+  expect(est1RM(100, 1)).toBe(100);
+  expect(est1RM(100, 5)).toBe(116.7);
+  expect(est1RM(0, 10)).toBe(0);
+  expect(groupSets([{ name: 'A', kg: 1, reps: 1 }, { name: 'a', kg: 2, reps: 2 }]).length).toBe(1);
+  expect(clock(90)).toBe('1:30');
+});
+
+test('rekor pribadi: sesi pertama bukan rekor, pace lebih kecil lebih baik', () => {
+  const { sessionRecords, recordSessionIds, bestRecords } = require('../records');
+  const s = (id: number, date: string, kg: number, reps = 5, extra = {}) => ({ id, date, exercise_type: 'Angkat beban', duration_seconds: 3000, distance_m: null, sets: [{ name: 'Squat', kg, reps }], ...extra });
+  const all = [s(1, '2026-12-01T08:00:00', 80), s(2, '2026-12-08T08:00:00', 90), s(3, '2026-12-15T08:00:00', 85)];
+  expect(sessionRecords(all[0], all)).toEqual([]);
+  expect(sessionRecords(all[1], all).map((h: { kind: string }) => h.kind).sort()).toEqual(['1rm', 'volume', 'weight']);
+  expect(sessionRecords(all[2], all)).toEqual([]);
+  expect([...recordSessionIds(all)]).toEqual([2]);
+  expect(bestRecords(all).find((r: { kind: string }) => r.kind === 'weight').value).toBe(90);
+  const run = (id: number, date: string, sec: number) => ({ id, date, exercise_type: 'Lari', duration_seconds: sec, distance_m: 5000, sets: null });
+  const runs = [run(1, '2026-12-01T06:00:00', 1800), run(2, '2026-12-08T06:00:00', 1700), run(3, '2026-12-15T06:00:00', 1900)];
+  expect(sessionRecords(runs[1], runs).map((h: { kind: string }) => h.kind)).toEqual(['pace']);
+  expect(sessionRecords(runs[2], runs)).toEqual([]);
+});
+
+test('asisten: aksi dari model divalidasi ketat', () => {
+  const { parseActions, describeAction } = require('../chat-actions');
+  const food = { type: 'food', name: ' Nasi goreng ', category: 'food', meal: 'breakfast', calories: 350, protein: 10, carbs: 50, fat: 12, servings: 1.5 };
+  const list = parseActions([food, { ...food, calories: 9999 }, { ...food, servings: 1.1 }, { ...food, meal: 'brunch' }, { type: 'weight', kg: 72.46 }, { type: 'weight', kg: 5 }, { type: 'water', ml: 250 }, { type: 'workout', name: 'Lari', minutes: 30, distance_km: 5 }, { type: 'hack' }, null]);
+  expect(list.map((a: { type: string }) => a.type)).toEqual(['food', 'weight', 'water', 'workout']);
+  expect(list[0].name).toBe('Nasi goreng');
+  expect(list[1].kg).toBe(72.5);
+  expect(parseActions('bukan array')).toEqual([]);
+  expect(parseActions(Array(9).fill({ type: 'water', ml: 200 })).length).toBe(5);
+  expect(describeAction(list[0]).detail).toBe('Sarapan · 1,5 porsi · 525 kkal');
+  expect(describeAction(list[3]).detail).toBe('30 menit · 5 km');
+});
+
+test('opsi set & repetisi lengkap + pencarian', () => {
+  const { KG_OPTIONS, REPS_OPTIONS, filterOpts, customKg, customReps, customName } = require('../set-options');
+  expect(KG_OPTIONS[0].value).toBe('0');
+  expect(KG_OPTIONS[KG_OPTIONS.length - 1].value).toBe('500');
+  expect(new Set(KG_OPTIONS.map((o: { value: string }) => o.value)).size).toBe(KG_OPTIONS.length);
+  expect(KG_OPTIONS.some((o: { value: string }) => o.value === '72.5') || KG_OPTIONS.some((o: { value: string }) => o.value === '72')).toBe(true);
+  expect(REPS_OPTIONS.length).toBe(100);
+  expect(filterOpts(KG_OPTIONS, '2,5')[0].value).toBe('2.5');
+  expect(filterOpts(REPS_OPTIONS, '12')[0].value).toBe('12');
+  expect(filterOpts(REPS_OPTIONS, '').length).toBe(100);
+  expect(customKg('72,5')).toBe('72.5');
+  expect(customKg('72,55')).toBeNull();
+  expect(customKg('501')).toBeNull();
+  expect(customReps('150')).toBe('150');
+  expect(customReps('0')).toBeNull();
+  expect(customReps('2,5')).toBeNull();
+  expect(customName('  Bench  ')).toBe('Bench');
+  expect(customName('x'.repeat(41))).toBeNull();
+});
+
+test('artikel: tutorial lengkap + artikel kesehatan', () => {
+  const { ARTICLES } = require('../articles');
+  const health = ARTICLES.filter((a: { kind: string }) => a.kind === 'kesehatan');
+  expect(health.length).toBeGreaterThanOrEqual(10);
+  expect(ARTICLES.length).toBeGreaterThanOrEqual(35);
+  for (const a of health) {
+    expect(a.exercise).toBe('');
+    expect(a.avoid?.length).toBeGreaterThan(0);
+  }
+  for (const a of ARTICLES.filter((x: { kind: string }) => x.kind !== 'kesehatan')) {
+    expect(a.exercise).not.toBe('');
+    expect(a.equipment?.length).toBeGreaterThan(0);
+    expect(a.schedule).toBeTruthy();
+    expect(a.progression?.length).toBeGreaterThan(0);
+  }
+  const { recommend } = require('../recommend');
+  expect(recommend({ bmi: null, goal: null, recent: [], sessionsThisWeek: 0 }, 100).every((a: { kind: string }) => a.kind !== 'kesehatan')).toBe(true);
+});
+
+test('deteksi berhenti', () => {
+  const pt = (lat: number, t = 0, acc: number | null = 5) => ({ lat, lng: 0, t, acc });
+  const a = stepMotion(null, pt(0));
+  expect(a.moved).toBe(true);
+  const jitter = stepMotion(a.anchor, pt(0.00003)); // ±3 m goyangan GPS saat berdiri
+  expect(jitter.moved).toBe(false);
+  expect(jitter.anchor).toBe(a.anchor); // jangkar tidak ikut bergeser
+  expect(stepMotion(jitter.anchor, pt(0.0002)).moved).toBe(true); // ±22 m
+  expect(stepMotion(a.anchor, pt(0.01, 0, 80)).moved).toBe(false); // akurasi buruk diabaikan
+  expect(isStopped(1000, 20999)).toBe(false);
+  expect(isStopped(1000, 21000)).toBe(true);
+  expect(isStopped(0, 99999)).toBe(false); // belum ada gerakan terdaftar
+});
+
+test('waktu makan mengikuti jam', () => {
+  const { mealFromHour } = require('../food-scan');
+  const { fixMeals } = require('../chat-actions');
+  expect([2, 4, 5, 9, 10, 14, 15, 16, 17, 20, 21, 23].map(mealFromHour)).toEqual(['snack', 'snack', 'breakfast', 'breakfast', 'lunch', 'lunch', 'snack', 'snack', 'dinner', 'dinner', 'snack', 'snack']);
+  const food = { type: 'food', name: 'Nasi', category: 'food', meal: 'dinner', calories: 300, protein: 5, carbs: 50, fat: 5, servings: 1 };
+  expect(fixMeals([food], 'makan nasi ayam', 'snack')[0].meal).toBe('snack');
+  expect(fixMeals([food], 'catat makan malam nasi', 'snack')[0].meal).toBe('dinner');
+  expect(fixMeals([{ type: 'water', ml: 250 }], 'minum', 'snack')[0]).toEqual({ type: 'water', ml: 250 });
+});
+
+test('pose Nyala di layar auth', () => {
+  expect(poseFor({ ...IDLE, focus: 'text', textLen: 0 }).lookX).toBe(-1);
+  expect(poseFor({ ...IDLE, focus: 'text', textLen: 40 }).lookX).toBe(1);
+  expect(poseFor({ ...IDLE, focus: 'password' }).cover).toBe(1);
+  expect(poseFor({ ...IDLE, focus: 'password', reveal: true }).cover).toBe(0.5);
+  expect(poseFor({ ...IDLE, focus: 'password', strength: 1 }).mood).toBe('worry');
+  expect(poseFor({ ...IDLE, focus: 'password', strength: 4 }).mood).toBe('happy');
+  expect(poseFor({ ...IDLE, busy: true }).mood).toBe('think');
+  expect(poseFor({ ...IDLE, busy: true, error: true }).mood).toBe('dizzy');
+  expect(poseFor({ ...IDLE, error: true, celebrate: true }).mood).toBe('cheer');
+  expect(poseFor({ ...IDLE, otpFilled: 3, otpLen: 6 }).effort).toBe(0.5);
 });

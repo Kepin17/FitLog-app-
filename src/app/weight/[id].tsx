@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { loadFailed } from '@/components/load-error';
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { DayPhotos } from '@/components/day-photos';
 import { confirmDelete } from '@/components/confirm-delete';
 import { ManageSheet } from '@/components/manage-sheet';
 import { DetailSkeleton } from '@/components/skeletons';
@@ -85,6 +86,8 @@ export default function WeightDetail() {
         <Row label="Tanggal" value={`${formatDateLong(entry.date)} ${entry.date.slice(0, 4)}`} />
         <Row label="Perubahan" value={change} />
       </Card>
+
+      <DayPhotos date={entry.date} />
 
       <View style={{ gap: Spacing.two, marginTop: 'auto', paddingTop: Spacing.three }}>
         <Button testID="weight-detail-manage" label="Kelola catatan" onPress={() => setSheet(true)} />

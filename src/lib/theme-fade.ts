@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { File } from 'expo-file-system';
 import { Image } from 'react-native';
 
 type Capture = () => Promise<string | null>;
@@ -41,6 +42,11 @@ export async function snapshotForFade(): Promise<void> {
 }
 
 export const clearFade = () => {
+  if (shot) {
+    try {
+      new File(shot).delete(); // buang file tmp tangkapan agar tidak menumpuk di cache
+    } catch {}
+  }
   shot = null;
   emit();
 };

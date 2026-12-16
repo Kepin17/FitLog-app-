@@ -170,7 +170,8 @@ export function groupByMeal<T extends { meal: string }>(items: T[]): { meal: str
 }
 
 /** Waktu makan default menurut jam lokal (0-23). */
-export const mealFromHour = (h: number): 'breakfast' | 'lunch' | 'dinner' | 'snack' => (h < 10 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snack');
+/** Waktu makan menurut jam: 05–09 sarapan, 10–14 makan siang, 15–16 camilan, 17–20 makan malam, 21–04 camilan (larut malam). Satu-satunya sumber aturan ini. */
+export const mealFromHour = (h: number): 'breakfast' | 'lunch' | 'dinner' | 'snack' => (h >= 5 && h < 10 ? 'breakfast' : h >= 10 && h < 15 ? 'lunch' : h >= 17 && h < 21 ? 'dinner' : 'snack');
 
 export type CelebrationStep = { category: 'food' | 'drink'; name: string; kcal: number };
 

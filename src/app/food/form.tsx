@@ -22,7 +22,7 @@ import { TextField } from "@/components/text-field";
 import { ThemedText } from "@/components/themed-text";
 import { Font, Spacing } from "@/constants/theme";
 import { SaveCelebrationSeq } from "@/components/save-celebration-seq";
-import { celebrationSteps } from "@/lib/food-scan";
+import { celebrationSteps, mealFromHour } from "@/lib/food-scan";
 import { CategoryToggle } from "@/components/category-toggle";
 import {
   createFoods,
@@ -47,8 +47,7 @@ const fromParam = (s?: string) => (s ? s.replace(".", ",") : "");
 
 /** Waktu makan default menurut jam sekarang. */
 function mealForNow(): MealType {
-  const h = new Date().getHours();
-  return h < 10 ? "breakfast" : h < 15 ? "lunch" : h < 21 ? "dinner" : "snack";
+  return mealFromHour(new Date().getHours());
 }
 
 /** Tambah (tanpa ?id) atau edit (?id=) makanan. ?meal= mengisi waktu makan. */

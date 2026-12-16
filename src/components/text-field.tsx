@@ -23,10 +23,12 @@ type Props = Omit<TextInputProps, 'value' | 'onChangeText'> & {
   icon?: IconName;
   /** Kolom kata sandi: tombol tampil/sembunyi di kanan. */
   password?: boolean;
+  /** Dipanggil saat sandi ditampilkan/disembunyikan. */
+  onReveal?: (visible: boolean) => void;
 };
 
 /** Field kaca dengan label di dalam kotak, satuan di kanan, error di bawah. Border beranimasi saat fokus / error. */
-export function TextField({ label, error, hint, unit, icon, password, style, testID, onFocus, onBlur, onChangeText, ...rest }: Props) {
+export function TextField({ label, error, hint, unit, icon, password, onReveal, style, testID, onFocus, onBlur, onChangeText, ...rest }: Props) {
   const lang = useLang();
   const theme = useTheme();
   const numeric = rest.keyboardType === 'decimal-pad' || rest.keyboardType === 'numeric';
@@ -108,7 +110,10 @@ export function TextField({ label, error, hint, unit, icon, password, style, tes
           </View>
         </View>
         {password ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={hidden ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi'} hitSlop={10} onPress={() => setHidden((h) => !h)}>
+          <Pressable accessibilityRole="button" accessibilityLabel={hidden ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi'} hitSlop={10} onPress={() => {
+              setHidden(!hidden);
+              onReveal?.(hidden);
+            }}>
             <Icon name={hidden ? 'eye-outline' : 'eye-off-outline'} size={20} color={theme.textSecondary} />
           </Pressable>
         ) : null}

@@ -844,3 +844,109 @@ Profil → kartu "Bahasa / Language" (`language-id`, `language-en`), tersimpan d
 ## Redesain layar auth (Masuk / Daftar / Lupa / Verifikasi)
 
 Lebih bersih dan profesional: `AuthHeader` rata kiri (logo kecil + "FitLog", judul 30 pt, subjudul), chip fitur dihapus; kolom isian langsung di atas latar (tanpa kartu pembungkus); "Lupa kata sandi?" rata kanan di bawah kolom sandi; checkbox persetujuan syarat di Daftar; tombol utama + tautan pindah mode di dasar layar. ID uji tidak berubah.
+
+## Verifikasi 2 langkah (TOTP)
+
+- **Profil → Verifikasi 2 langkah** (`profile-two-factor`, layar `/two-factor`): status Aktif/Belum aktif. Aktifkan = QR (`twofactor-qr`) + kunci manual (`twofactor-secret`, tombol Bagikan) lalu kode 6 digit (`twofactor-code`); Matikan wajib kode yang benar.
+- **Masuk:** setelah sandi (dan OTP email bila aktif) benar, akun ber-2FA diarahkan ke `/mfa` (`mfa-code`) sampai sesi naik ke AAL2; gerbangnya di `useMfaGate` (`lib/mfa.ts`) dan guard Stack di `_layout.tsx`. Gagal cek jaringan = tidak menghalangi masuk.
+- **Setelah daftar:** layar tawaran `/security-offer` sekali (`security-offer-enable`, `security-offer-skip`) dengan catatan "Ini penting"; lewati = opsional, bisa dilakukan kapan saja di Profil. Penanda tawaran hanya di memori (`lib/mfa-offer.ts`) dan dihapus saat keluar.
+- Prasyarat: MFA TOTP aktif di Supabase (Authentication → Sign In / Providers → Multi-Factor). Batasan: penegakan 2FA di sisi klien; RLS belum mewajibkan `aal2`.
+
+## Cari riwayat, foto progres, penegakan 2FA
+
+- **Cari riwayat:** kotak cari (`food-search`, `workout-search`) di tab Catatan & Latihan. Mengetik ≥ 2 huruf (jeda 350 ms) mencari nama/jenis di **seluruh** riwayat lewat `ilike` (maks 200, terbaru dulu), hasil dikelompokkan per tanggal dengan ringkasan (`food-search-total`: jumlah catatan + kkal; `workout-search-total`: sesi + menit + kkal). Mengikuti filter Makanan/Minuman. Kosong → "Tidak ditemukan". Karakter khusus `% _ \ , ( ) *` dibuang (`lib/search.ts`).
+- **Foto progres** (`/progress-photos`, tombol kamera di tab Berat `weight-photos`): ambil foto / pilih galeri → dikecilkan (lebar 1080) dan **diubah ke WebP** di perangkat (`expo-image-manipulator`, kualitas 0,8) → diunggah lewat Edge Function `progress-photo` ke **FiveManage** (folder `<FIVEMANAGE_FOLDER>/<user_id>`), metadata di tabel `progress_photo` (RLS: baca/ubah milik sendiri; insert/hapus hanya lewat fungsi). Server menolak selain WebP, > 2,5 MB, atau > 200 foto per akun. Galeri 3 kolom; tap = tampilan penuh + Hapus (dialog konfirmasi, file di FiveManage ikut terhapus); mode Bandingkan (`photos-compare`) memilih 2 foto → Sebelum/Sesudah + selisih hari.
+  - Konfigurasi: `supabase secrets set FIVEMANAGE_API_KEY=... FIVEMANAGE_FOLDER=fitlog` (kunci tidak boleh di `EXPO_PUBLIC_*` karena ikut terbundel ke aplikasi).
+- **2FA di database:** kebijakan RLS *restrictive* "require aal2 when 2fa on" di semua tabel data pengguna lewat `public.mfa_ok()` — akun ber-2FA hanya bisa membaca/menulis dengan sesi AAL2.
+- **Kode cadangan 2FA:** 8 kode `XXXXX-XXXXX` (hash SHA-256, sekali pakai) dibuat otomatis saat 2FA diaktifkan dan bisa dibuat ulang di layar 2FA (`twofactor-codes-new`; hanya dari sesi AAL2). Di layar masuk, "Pakai kode cadangan" (`mfa-use-backup`) mematikan 2FA di server (maks 5 salah / 15 menit), lalu pengguna mengaktifkannya lagi dari Profil. Edge Function `mfa-backup`.
+
+### Foto progres × berat badan
+
+Tiap foto menampilkan berat terdekat (maks ±7 hari dari `weight_entry`; "≈" bila bukan tanggal yang sama). Kartu ringkasan `photos-summary` = perubahan sejak foto pertama (kg, hari, kg/minggu). Mode Bandingkan menampilkan berat kedua foto + selisih (`photos-compare-delta`; per minggu bila jarak ≥ 7 hari). Bila belum ada berat hari ini, tombol `photos-log-weight` membuka form berat. Logika di `lib/photo-util.ts` (`weightNear`, `photoProgress`).
+
+## Masuk / daftar dengan Google
+
+- Tombol **Lanjutkan dengan Google** (`login-google`, `register-google`) di bawah tombol utama layar Masuk dan Daftar, dipisah garis "atau". Alurnya OAuth Supabase lewat peramban sistem (`lib/google-auth.ts`), jadi jalan di Expo Go.
+- **Akun sudah ada** → langsung masuk. **Akun belum ada** (dibuat Google saat itu juga) → layout menahan sesi dan membuka layar **Lengkapi pendaftaran** (`/register-google`): kartu akun Google, kotak setuju Syarat & Privasi (`register-google-agree`, wajib), **Buat akun** (`register-google-submit`) atau **Batal** (`register-google-cancel`, keluar). Setelah selesai, aplikasi terbuka dan menawarkan 2FA sekali.
+- Penanda "sudah daftar" = `user_metadata.terms_accepted_at` (juga diisi pendaftaran email). Gerbangnya: `app_metadata.provider === 'google'` dan penanda kosong (`needsRegistration`), sehingga akun email lama dan akun email yang menautkan Google tidak terkena. Batal meninggalkan baris akun di Supabase Auth tanpa penanda; login Google berikutnya kembali ke layar ini.
+- Prasyarat Supabase: aktifkan provider Google (Client ID & Secret dari Google Cloud) dan tambahkan Redirect URL `fitlog://auth-callback` serta `exp://**` (Expo Go) di Authentication → URL Configuration.
+
+### Foto progres lewat catatan berat (alur baru)
+
+Ikon kamera di tab Berat dihapus; titik masuk foto kini lewat catatan berat:
+- **Form berat** (tambah/edit): bagian "Foto progres • opsional" (`weight-form-photo-camera`, `weight-form-photo-library`, pratinjau + `weight-form-photo-remove`). Foto diunggah (WebP) setelah berat tersimpan, bertanggal sama dengan catatan; bila unggah gagal, berat tetap tersimpan dan pengguna diberi tahu.
+- **Detail berat:** kartu `weight-photos-card` menampilkan foto pada tanggal itu, tombol tambah (kamera/galeri), tap foto = tampilan penuh + hapus, dan tautan `weight-photos-all` ke galeri semua foto + bandingkan (`/progress-photos`, tanpa ikon di tab).
+
+## Profil: struktur menu & Google untuk akun lama
+
+Urutan layar Profil: identitas → ringkasan (streak/rekor/FL Credit) → level → banner paket → FL CREDIT → PENCAPAIAN, lalu pengaturan dikelompokkan:
+1. **PROFIL** — nama tampilan, Target harian (`profile-settings`), Pengingat.
+2. **KEAMANAN & MASUK** — Ubah email, Ubah kata sandi (hanya akun yang punya identitas email), **Masuk dengan Google** (`profile-google`: Tertaut / Tautkan), Verifikasi 2 langkah, Perangkat terhubung.
+3. **DATA** — Laporan mingguan, Ekspor data.
+4. Bahasa & Tema, **TENTANG** (Privasi, Syarat), **SESI** (Keluar, Hapus akun di paling bawah).
+
+Google untuk akun yang sudah ada: (a) email Google yang sama dengan akun email/sandi otomatis tertaut saat masuk dengan Google (Supabase *automatic linking*, bawaan aktif), sehingga langsung masuk ke akun lama tanpa layar pendaftaran; (b) dari Profil, **Tautkan** memakai `linkIdentity` (butuh *Manual linking* aktif di Supabase → Authentication → Sign In / Providers). Akun yang hanya punya Google tidak melihat Ubah email/kata sandi.
+
+## Latihan: set & repetisi, rekor pribadi, perapian layout
+
+- **Set & repetisi** (form latihan, bagian opsional `set-logger`): tambah gerakan (nama + saran gerakan umum), tiap gerakan punya baris set `beban (kg) × repetisi` (beban kosong = badan sendiri). Validasi: nama 1–40 karakter, beban 0–500 (1 desimal, koma/titik), repetisi bulat 1–999, maks 100 set per sesi (`lib/sets.ts`). Disimpan di kolom `workout_session.sets` (jsonb). Menambah set baru otomatis memulai **timer istirahat** (`rest-timer`; 60/90/120/180 dtk, +15 dtk, Lewati; dihitung dari selisih waktu, getar saat selesai; hanya berjalan saat aplikasi terbuka).
+- **Detail latihan:** kartu "SET & REPETISI" per gerakan (volume = Σ kg × reps) dan total volume.
+- **Rekor pribadi** (`lib/records.ts`): beban terberat, estimasi 1RM (Epley), volume sesi per gerakan; jarak terjauh dan pace tercepat per jenis latihan untuk jarak ≥ 1 km. Sesi pertama sebuah gerakan **bukan** rekor (belum ada pembanding). Muncul sebagai kartu "Rekor pribadi" di tab Latihan (4 terbaru), ikon piala di baris sesi pemecah rekor, dan kartu "Rekor baru!" di detail dengan nilai sebelumnya.
+- **Layout tab Makanan & Latihan:** konten di bawah kolom cari dibungkus satu `View` dengan `gap: Spacing.three` (sebelumnya `Fragment` sehingga jarak antar-bagian hilang); pil periode memakai komponen bersama `PillTabs`. Aturan jarak: antar-bagian = `Spacing.three` (16), dalam satu kelompok = `Spacing.two` (8).
+
+## Asisten chat (RAG terbatas)
+
+- **Akses:** tab ke-5 "Asisten" di bottom nav (`/chat`). Percakapan hanya di memori layar (tidak disimpan), dikirim maksimal 8 giliran terakhir. **1 FL Credit per pesan** (galat server → kredit dikembalikan).
+- **Dua kemampuan:** (1) tanya jawab gizi/latihan/data/cara pakai aplikasi; (2) **catat cepat** dari kalimat bebas ("makan nasi goreng", "lari 5 km 30 menit", "berat 72,5", "minum 2 gelas"). Catatan tampil sebagai kartu aksi (`chat-action-*`) dengan **Simpan / Lewati** (atau "Simpan semua"); tidak pernah tersimpan otomatis. Aksi dari model divalidasi dua kali (server `cleanActions`, klien `parseActions` yang menolak, bukan memperbaiki) lalu disimpan lewat lapisan data yang sama dengan form (RLS + antrean offline).
+- **RAG (Edge Function `ai-chat`):** model hanya diberi (a) potongan **basis pengetahuan** `kb_chunk` (29 materi: gizi, latihan, tubuh, keselamatan, cara pakai FitLog) hasil pencarian teks penuh bahasa Indonesia (`kb_search`, ambang relevansi 0,1) dan (b) **data pengguna sendiri** (target, makanan 7 hari, latihan 7 hari, berat terbaru, air hari ini; diambil dengan JWT pengguna sehingga RLS berlaku). Aturan prompt: jawab hanya dari konteks; bila tidak ada, katakan terus terang; di luar cakupan → `in_scope:false` dan ditolak sopan; bukan saran medis; teks data/pesan diperlakukan sebagai data, bukan perintah. Sumber yang dipakai tampil sebagai label di bawah jawaban (`chat-source-*`). Perkiraan kalori untuk **pencatatan** makanan boleh dari pengetahuan umum model dan ditandai perkiraan.
+- **Tabel `kb_chunk`:** RLS aktif tanpa kebijakan (hanya service role/Edge Function); menambah materi = `insert` baris baru (id, topic, title, keywords, body).
+- **Interaktif:** minta saran ("menu sarapan sehat") → asisten memberi 2–4 kartu **menu** (`menus`, perkiraan kalori/makro sesuai sisa target) dengan tombol **Catat** (tidak ada Lewati; bukan catatan sampai diketuk), serta **chip balasan cepat** (`chat-quick-*`, dari `quick`, hanya di pesan terakhir) untuk melanjutkan percakapan/studi kasus. Disclaimer `chat-disclaimer`: AI bisa salah, jangan kirim data pribadi.
+
+## Artikel, tutorial & kesehatan (Pusat latihan)
+
+- **Konten:** `lib/articles.ts` (tutorial dasar) + `lib/articles-content.ts` (detail tambahan `EXTRA`, tutorial baru `MORE_WORKOUT`, artikel kesehatan `HEALTH`). Total 27 tutorial latihan + 13 artikel kesehatan.
+- **Detail artikel** menambah bagian opsional: PERSIAPAN (alat, jadwal), PROGRESI, KESALAHAN UMUM, HINDARI / KAPAN KE DOKTER. Artikel kesehatan (`kind: 'kesehatan'`, `minutes` = menit baca, tanpa tombol "Mulai sesi") memakai judul POIN PENTING / PANDUAN / MITOS & KESALAHAN UMUM. Filter jenis ditambah "Kesehatan"; di tab Semua, artikel kesehatan muncul di bawah rekomendasi latihan (`learn-health`). `recommend()` hanya memeringkat artikel latihan.
+- Teks artikel baru belum ada terjemahan Inggris (tampil Indonesia di mode English).
+
+## Set & repetisi sebagai dropdown
+
+- Di pencatat set (form latihan) nama gerakan, beban, dan repetisi kini **dropdown dengan kolom cari** (`OptionPicker`, sheet bawah): `set-name-*` (±95 gerakan per otot, bisa ketik sendiri s.d. 40 karakter), `set-kg-*-*` (0 = beban badan; kelipatan 0,5 s.d. 50, 1 s.d. 150, 2,5 s.d. 500; ketikan sendiri 0–500, 1 desimal), `set-reps-*-*` (1–100; ketikan sendiri bulat s.d. 999). Baris "Gunakan …" muncul untuk ketikan yang sah di luar daftar. Validasi tetap oleh `validateSetGroups`.
+
+## Stopwatch GPS: deteksi berhenti otomatis
+
+- Dengan GPS aktif, bila tidak ada gerakan ≥ 8 m dari titik jangkar selama 20 detik (`STOP_AFTER_MS`), stopwatch **dijeda otomatis** ("Berhenti (otomatis)", getar + toast). Durasi dihitung sampai gerakan terakhir; GPS tetap menyala dan stopwatch **lanjut sendiri** saat bergerak ≥ 8 m (tombol Lanjutkan juga bisa). Titik GPS selama berhenti diabaikan dan jarak selama berhenti tidak dihitung. Total waktu berhenti tampil di layar simpan (`stopwatch-save-break`) dan tidak masuk `duration_seconds`.
+- Logika murni: `stepMotion`, `isStopped` di `lib/geo.ts` (ada unit test).
+
+## Waktu makan mengikuti jam
+
+- Aturan tunggal `mealFromHour` (`lib/food-scan.ts`): 05–09 Sarapan, 10–14 Makan siang, 15–16 Camilan, 17–20 Makan malam, 21–04 Camilan (larut malam). Dipakai form makanan, catat teks, foto, pustaka, dan asisten.
+- Hasil AI (foto, asisten chat) tidak lagi menentukan waktu makan sendiri; jam yang menentukan. Pengecualian di chat: bila pengguna menyebut waktu makan ("catat sarapan…", "makan malam…") nilai itu dipakai (`fixMeals`).
+
+## Transisi auth
+
+- Pindah Masuk ↔ Daftar memakai **fade-through bergeser** (shared axis): isi lama memudar 170 ms sambil bergeser 28 dp, isi baru masuk dari sisi tujuan dengan fade 280 ms dan skala halus; menghormati "kurangi gerakan". Menggantikan efek membalik halaman 3D. Menuju Verifikasi (OTP) / Lupa sandi: form memudar & bergeser keluar 180 ms (`leaveAuth`, `lib/auth-motion.ts`), keyboard ditutup, lalu layar tujuan muncul tanpa animasi bawaan (latar tidak saling tumpuk) dengan isi masuk bertahap (Reveal); fokus keyboard OTP ditunda 450 ms (`focusDelay`). Kembali ke login: isi masuk lagi dari kiri.
+
+## Optimasi memori
+
+- Aurora: blob digambar setengah resolusi lalu diperbesar 2× (memori ¼), animasi berhenti saat aplikasi di latar belakang atau "kurangi gerakan".
+- Foto progres: grid menampilkan 30 foto sekaligus dan memuat 30 berikutnya otomatis saat gulir mendekati dasar (`Screen onEndReached`), tanpa tombol.
+- Transisi tema: tangkapan layar setengah resolusi, kualitas 0,6, file tmp dihapus setelah fade.
+- Chat hanya merender 60 pesan terakhir.
+
+## Animasi auth: Nyala interaktif
+
+Nyala (`AuthMascot`, di atas judul login / daftar / OTP / lupa sandi) bereaksi pada form lewat store kecil `lib/auth-mood.ts` + logika murni `lib/auth-pose.ts` (`poseFor`, diuji).
+
+| Momen | Reaksi |
+|---|---|
+| Layar muncul | Goyang melambai sekali, kedip acak 3–5 dtk |
+| Mengetik email | Pupil bergeser kiri → kanan mengikuti panjang teks |
+| Fokus sandi | Dua tangan menutup mata; sandi ditampilkan → mengintip |
+| Daftar: kekuatan sandi | Lemah → cemas (keringat); kuat → senang |
+| Kirim (busy) | Berpikir (pupil ke atas, mulut "o") |
+| Error | Pusing (mata X, mulut bergelombang) + geleng |
+| Kode OTP terkirim / OTP benar | Melompat + konfeti (`Confetti`, ~650 ms sebelum pindah layar) |
+| OTP diketik | Membesar sedikit per digit |
+| Ketuk Nyala | Memantul + berkedip |
+
+Keyboard terbuka → Nyala mengecil. "Kurangi gerakan" → hanya pose statis, tanpa konfeti. testID: `auth-mascot`, `auth-confetti`.

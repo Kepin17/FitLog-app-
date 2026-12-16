@@ -9,7 +9,7 @@ import { IconButton } from '@/components/icon-button';
 import { MealChips } from '@/components/meal-chips';
 import { Notice } from '@/components/notice';
 import { SaveCelebrationSeq } from '@/components/save-celebration-seq';
-import { celebrationSteps } from '@/lib/food-scan';
+import { celebrationSteps, mealFromHour } from '@/lib/food-scan';
 import { Screen } from '@/components/screen';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
@@ -26,8 +26,7 @@ import { formatNumber } from '@/lib/format';
 const ERR = { no_credits: 'FL Credit bulan ini habis. FL Credit diisi ulang di awal bulan.', not_configured: 'Fitur AI belum diaktifkan di server.', not_food: 'Tidak ada makanan atau minuman yang terbaca. Coba tulis lebih jelas.', failed: 'Gagal membaca catatan. Periksa koneksi lalu coba lagi.' } as const;
 
 const mealNow = (): MealType => {
-  const h = new Date().getHours();
-  return h < 10 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snack';
+  return mealFromHour(new Date().getHours());
 };
 
 /** Catat banyak item sekaligus dari satu kalimat; AI memecah & memperkirakan gizi, user bisa menghapus item sebelum menyimpan. */

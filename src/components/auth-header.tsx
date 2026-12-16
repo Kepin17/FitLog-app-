@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, View } from 'react-native';
 
+import { AuthMascot } from '@/components/auth-mascot';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { Font, Spacing } from '@/constants/theme';
@@ -8,7 +9,7 @@ import { useGradients, useTheme } from '@/hooks/use-theme';
 import { setLang, useLang } from '@/lib/i18n';
 
 /** Kepala layar auth: merek kecil di kiri atas, lalu judul besar dan subjudul rata kiri. */
-export function AuthHeader({ title, subtitle }: { title: string; subtitle: string }) {
+export function AuthHeader({ title, subtitle, mascot }: { title: string; subtitle: string; /** Tampilkan Nyala interaktif di atas judul. */ mascot?: boolean }) {
   const theme = useTheme();
   const grad = useGradients();
   const lang = useLang();
@@ -31,6 +32,7 @@ export function AuthHeader({ title, subtitle }: { title: string; subtitle: strin
           ))}
         </View>
       </View>
+      {mascot ? <AuthMascot /> : null}
       <View style={{ gap: Spacing.two }}>
         <ThemedText type="title" accessibilityRole="header" style={{ fontSize: 30, lineHeight: 36 }}>
           {title}

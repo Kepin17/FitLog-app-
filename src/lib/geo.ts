@@ -63,3 +63,16 @@ export function projectRoute(route: Route, w: number, h: number, pad = 16): { x:
   const oy = (h - (y1 - y0) * scale) / 2;
   return route.map((_, i) => ({ x: ox + (xs[i] - x0) * scale, y: h - (oy + (ys[i] - y0) * scale) })); // y dibalik: utara di atas
 }
+
+export const STOP_AFTER_MS = 20000; // diam selama ini → dianggap berhenti
+const MOVE_M = 8; // geser ≥ 8 m dari titik jangkar = bergerak (di atas noise GPS saat berdiri)
+
+/** Deteksi gerak: jangkar hanya pindah bila bergeser ≥ MOVE_M, sehingga goyangan GPS saat berdiri tidak dihitung bergerak. Murni. */
+export function stepMotion(anchor: Pt | null, p: Pt): { anchor: Pt; moved: boolean } {
+  if (p.acc != null && p.acc > MAX_ACC) return { anchor: anchor ?? p, moved: false };
+  if (!anchor || haversine(anchor, p) >= MOVE_M) return { anchor: p, moved: true };
+  return { anchor, moved: false };
+}
+
+/** Berhenti bila tidak ada gerakan sejak `lastMoveAt` selama ≥ `after` ms. */
+export const isStopped = (lastMoveAt: number, now: number, after = STOP_AFTER_MS): boolean => lastMoveAt > 0 && now - lastMoveAt >= after;

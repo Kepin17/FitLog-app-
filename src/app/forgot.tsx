@@ -12,6 +12,7 @@ import { Screen } from '@/components/screen';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { Font, Spacing } from '@/constants/theme';
+import { setAuthState } from '@/lib/auth-mood';
 import { authMessage } from '@/lib/auth';
 import { nowMs } from '@/lib/date';
 import { setRecovering } from '@/lib/recovery';
@@ -112,11 +113,13 @@ export default function Forgot() {
     setRecovering(false); // sesi sah → router masuk ke aplikasi
   }
 
+  useEffect(() => setAuthState({ busy, error: !!error && !busy, otpLen: OTP_LENGTH }), [busy, error]);
+
   const subtitle = { email: `Masukkan email akunmu. Kami kirim kode verifikasi ${OTP_LENGTH} digit.`, code: `Masukkan kode yang dikirim ke ${maskEmail(addr)}.`, password: 'Kode benar. Buat kata sandi baru untuk akunmu.' }[step];
 
   return (
     <Screen scroll>
-      <AuthHeader title={step === 'password' ? 'Kata sandi baru' : 'Lupa kata sandi'} subtitle={subtitle} />
+      <AuthHeader mascot title={step === 'password' ? 'Kata sandi baru' : 'Lupa kata sandi'} subtitle={subtitle} />
       <View style={{ gap: Spacing.three }}>
         {error ? <Notice>{error}</Notice> : null}
         {info && !error ? <Notice tone="primary">{info}</Notice> : null}
@@ -138,6 +141,7 @@ export default function Forgot() {
               onChange={(v) => {
                 setCode(v);
                 setError(undefined);
+                setAuthState({ otpFilled: v.length });
                 if (isValidOtp(v)) verify(v);
               }}
             />

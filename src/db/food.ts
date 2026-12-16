@@ -83,6 +83,13 @@ export async function listFoodBetween(from: string, to: string): Promise<FoodEnt
   return ok(await supabase.from('food_entry').select(COLS).gte('date', `${from}T00:00:00`).lt('date', `${to}T00:00:00`).order('date')) as FoodEntry[];
 }
 
+/** Cari nama di seluruh riwayat (terbaru dulu, maks 200). `term` dari searchTerm(). */
+export async function searchFood(term: string, category?: Category): Promise<FoodEntry[]> {
+  let q = supabase.from('food_entry').select(COLS).ilike('name', `%${term}%`);
+  if (category) q = q.eq('category', category);
+  return ok(await q.order('date', { ascending: false }).limit(200)) as FoodEntry[];
+}
+
 /** Simpan beberapa item sekaligus (satu insert = atomik; hari, waktu makan, dan jam dibagi). */
 export async function createFoods(day: string, meal: MealType, list: { v: FoodValues; category: Category; components?: Component[] }[]): Promise<void> {
   const now = localIso();

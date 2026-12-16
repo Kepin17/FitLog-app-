@@ -9,7 +9,7 @@ import { Font, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { KIND_LABEL, type Article } from '@/lib/articles';
 
-const meta = (a: Article) => `${a.minutes} menit · ${a.level === 'pemula' ? 'Pemula' : 'Menengah'}`;
+const meta = (a: Article) => (a.kind === 'kesehatan' ? `${a.minutes} menit baca` : `${a.minutes} menit · ${a.level === 'pemula' ? 'Pemula' : 'Menengah'}`);
 
 /** Kartu artikel/tutorial. `wide`: kartu vertikal untuk carousel; bawaan: baris untuk daftar. */
 export function ArticleTile({ a, wide }: { a: Article; wide?: boolean }) {

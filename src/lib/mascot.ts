@@ -1,4 +1,4 @@
-export type Mood = 'sleepy' | 'happy' | 'proud' | 'crown' | 'frozen' | 'sad';
+export type Mood = 'sleepy' | 'happy' | 'proud' | 'crown' | 'frozen' | 'sad' | 'dizzy' | 'think' | 'cheer' | 'worry';
 
 export type MascotInput = { name: string; streak: number; longest: number; loggedToday: boolean; frozeRecently: boolean; hour: number };
 

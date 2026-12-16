@@ -10,6 +10,8 @@ import { Screen } from '@/components/screen';
 import { DateField } from '@/components/date-field';
 import { TimeField } from '@/components/time-field';
 import { ExercisePicker } from '@/components/exercise-picker';
+import { SetLogger } from '@/components/set-logger';
+import { toDrafts, validateSetGroups, type SetGroupDraft, type SetGroupErrors } from '@/lib/sets';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { Font, Spacing } from '@/constants/theme';
@@ -48,6 +50,8 @@ function WorkoutFormInner() {
   }));
   const [original, setOriginal] = useState<{ seconds: number } | null>(null);
   const [errors, setErrors] = useState<WorkoutErrors>({});
+  const [groups, setGroups] = useState<SetGroupDraft[]>([]);
+  const [setErrs, setSetErrs] = useState<SetGroupErrors>([]);
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(id == null);
 
@@ -56,6 +60,7 @@ function WorkoutFormInner() {
     getWorkout(id).then((w) => {
       if (!w) return router.back();
       setOriginal({ seconds: w.duration_seconds });
+      setGroups(toDrafts(w.sets));
       setInput({ name: w.exercise_type, day: w.date.slice(0, 10), time: formatTime(w.date), minutes: String(Math.max(1, Math.round(w.duration_seconds / 60))), notes: w.notes ?? '' });
       setLoaded(true);
     }).catch(loadFailed);
@@ -66,11 +71,13 @@ function WorkoutFormInner() {
   async function save() {
     const res = validateWorkout(input);
     setErrors(res.errors);
+    const sv = validateSetGroups(groups);
+    setSetErrs(sv.errors);
     const v = res.values;
-    if (!v) return;
+    if (!v || !sv.values) return;
     // Sesi stopwatch punya detik; bila menit tidak diubah, pertahankan detik aslinya.
     const seconds = original && Math.round(original.seconds / 60) === v.minutes ? original.seconds : v.minutes * 60;
-    const fields = { date: `${input.day}T${v.time}:00`, name: v.name, seconds, notes: v.notes };
+    const fields = { date: `${input.day}T${v.time}:00`, name: v.name, seconds, notes: v.notes, sets: sv.values };
     setSaving(true);
     try {
       if (id == null) {
@@ -111,6 +118,7 @@ function WorkoutFormInner() {
       <DateField testID="workout-form-day" label="Tanggal" value={input.day} onChange={set('day')} />
       <TimeField testID="workout-form-time" label="Jam mulai" value={input.time} onChange={set('time')} error={errors.time} />
       <TextField testID="workout-form-minutes" label="Durasi" unit="menit" keyboardType="numeric" placeholder="35" value={input.minutes} onChangeText={set('minutes')} error={errors.minutes} />
+      <SetLogger groups={groups} onChange={setGroups} errors={setErrs} />
       <TextField testID="workout-form-notes" label="Catatan opsional" placeholder="Tulis catatan latihan" maxLength={200} value={input.notes} onChangeText={set('notes')} error={errors.notes} />
 
       <View style={{ gap: Spacing.two, marginTop: 'auto', paddingTop: Spacing.three }}>

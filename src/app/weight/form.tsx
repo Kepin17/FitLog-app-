@@ -23,6 +23,12 @@ import { dateKey, formatDateLong } from "@/lib/date";
 import { formatFixed } from "@/lib/format";
 import { validateWeight } from "@/lib/validate";
 import { appAlert } from "@/lib/dialog";
+import { Image } from "expo-image";
+import { Pressable } from "react-native";
+import { Icon } from "@/components/icon";
+import { useTheme } from "@/hooks/use-theme";
+import { pickPhoto } from "@/lib/pick-photo";
+import { photoError, uploadPhoto } from "@/lib/progress-photo";
 
 /** Catat berat (tanpa ?id; tanggal dipilih, satu entri per hari) atau edit (?id=; tanggal tetap). */
 function WeightFormInner() {
@@ -31,6 +37,8 @@ function WeightFormInner() {
   const [day, setDay] = useState(dateKey());
   const [kg, setKg] = useState("");
   const [error, setError] = useState<string>();
+  const theme = useTheme();
+  const [photo, setPhoto] = useState<string | null>(null); // foto opsional, diunggah setelah berat tersimpan
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(id == null);
   const [result, setResult] = useState<{
@@ -59,6 +67,13 @@ function WeightFormInner() {
       const cm = await getTarget()
         .then((t) => t?.height_cm ?? null)
         .catch(() => null);
+      if (photo) {
+        try {
+          await uploadPhoto(photo, day);
+        } catch (e) {
+          appAlert("Berat tersimpan, foto belum", (e as Error).message || photoError(null));
+        }
+      }
       setResult({ kg: value, cm, replaced });
     } catch {
       appAlert("Gagal menyimpan data. Coba lagi.");
@@ -129,6 +144,34 @@ function WeightFormInner() {
           onChangeText={setKg}
           error={error}
         />
+
+        <View style={{ gap: Spacing.two }}>
+          <ThemedText type="label" themeColor="textSecondary">
+            Foto progres • opsional
+          </ThemedText>
+          {photo ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.three }}>
+              <Image source={{ uri: photo }} style={{ width: 72, height: 90, borderRadius: 12 }} contentFit="cover" />
+              <Pressable testID="weight-form-photo-remove" accessibilityRole="button" onPress={() => setPhoto(null)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
+                <Icon name="close-circle-outline" size={20} color={theme.textSecondary} />
+                <ThemedText type="label" themeColor="textSecondary">
+                  Ganti / hapus foto
+                </ThemedText>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={{ flexDirection: "row", gap: Spacing.two }}>
+              {([["camera", "camera-plus-outline", "Foto sekarang"], ["library", "image-plus", "Dari galeri"]] as const).map(([src, icon, label]) => (
+                <Pressable key={src} testID={`weight-form-photo-${src}`} accessibilityRole="button" onPress={async () => setPhoto((await pickPhoto(src)) ?? null)} style={{ flex: 1, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: 16, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.backgroundElement }}>
+                  <Icon name={icon} size={20} color={theme.primary} />
+                  <ThemedText type="label" themeColor="primary" style={{ fontFamily: "DMSans_700Bold" }}>
+                    {label}
+                  </ThemedText>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
 
         <View
           style={{
